@@ -2,19 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { generatePodcastScript } from '../lib/aiConversation'
 import { bumpGenerations } from '../lib/activity'
 import { isSpeechSupported } from '../lib/textToSpeech'
+import { getVoicesAsync, pickPair, prepareSpeech, splitSpeech } from '../lib/voice'
+import { AttachButton } from './SourceInput'
 import SaveToSolutions from './SaveToSolutions'
 
-function pickTwoVoices() {
-  if (!isSpeechSupported()) return [null, null]
-  const voices = window.speechSynthesis.getVoices()
-  const english = voices.filter((v) => v.lang?.startsWith('en'))
-  const pool = english.length >= 2 ? english : voices
-  if (pool.length === 0) return [null, null]
-  // Prefer two voices that differ (by name) so the two hosts sound distinct.
-  const a = pool[0]
-  const b = pool.find((v) => v.name !== a.name) || pool[0]
-  return [a, b]
-}
 
 export default function PodcastStudio({ initialTopic = '' }) {
   const [topic, setTopic] = useState(initialTopic)
@@ -28,10 +19,10 @@ export default function PodcastStudio({ initialTopic = '' }) {
 
   useEffect(() => {
     if (!isSpeechSupported()) return
-    const load = () => { voicesRef.current = pickTwoVoices() }
-    load()
-    window.speechSynthesis.onvoiceschanged = load
-    return () => { window.speechSynthesis.onvoiceschanged = null }
+    // Best natural voices on the device: one feminine + one masculine so the hosts are distinct.
+    let live = true
+    getVoicesAsync().then((v) => { if (live) voicesRef.current = pickPair(v) })
+    return () => { live = false }
   }, [])
 
   const generate = async () => {
@@ -66,14 +57,19 @@ export default function PodcastStudio({ initialTopic = '' }) {
       if (stopRef.current) break
       setPlayingIdx(i)
       const voice = lines[i].speaker === 'Host A' ? voicesRef.current[0] : voicesRef.current[1]
-      await new Promise((resolve) => {
-        const utter = new SpeechSynthesisUtterance(lines[i].text)
-        if (voice) utter.voice = voice
-        utter.pitch = lines[i].speaker === 'Host A' ? 1 : 0.85
-        utter.onend = resolve
-        utter.onerror = resolve
-        window.speechSynthesis.speak(utter)
-      })
+      // Sentence by sentence, so each gets fresh intonation and long turns never cut off.
+      for (const piece of splitSpeech(prepareSpeech(lines[i].text))) {
+        if (stopRef.current) break
+        await new Promise((resolve) => {
+          const utter = new SpeechSynthesisUtterance(piece)
+          if (voice) { utter.voice = voice; utter.lang = voice.lang }
+          utter.rate = 1.02
+          utter.pitch = lines[i].speaker === 'Host A' ? 1.04 : 0.94
+          utter.onend = resolve
+          utter.onerror = resolve
+          window.speechSynthesis.speak(utter)
+        })
+      }
     }
     setIsPlaying(false)
     setPlayingIdx(-1)
@@ -91,6 +87,11 @@ export default function PodcastStudio({ initialTopic = '' }) {
           value={topic}
           onChange={(e) => setTopic(e.target.value)}
           rows={3}
+        />
+        <AttachButton
+          label="Attach slides / notes"
+          note="or paste above"
+          onText={(t) => setTopic((prev) => `${prev.trim() ? `${prev.trim()}\n\n` : ''}${t.slice(0, 6000)}${t.length > 6000 ? '\n…' : ''}`)}
         />
         <button
           className="hub-btn"

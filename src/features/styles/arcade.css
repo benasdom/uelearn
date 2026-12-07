@@ -127,9 +127,30 @@
 .ao-toast { position: absolute; z-index: 25; top: 52px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; font: 700 12px system-ui;
   background: rgba(2,6,23,.92); border: 1px solid var(--ao-magenta); color: #f5d0fe; animation: ao-fade .2s; }
 
+/* text-size preference (features/TextSettings) reaches the game's reading text */
+.ao-qtext { font-size: calc(clamp(14px, 1.9vw, 17px) * var(--st-scale, 1)); font-family: var(--st-font, inherit); }
+.ao-target { font-size: calc(13px * var(--st-scale, 1)); font-family: var(--st-font, inherit); }
+.ao-fb__why { font-size: calc(12.5px * var(--st-scale, 1)); line-height: var(--st-line, 1.55); }
+.ao-fb__ans { font-size: calc(13px * var(--st-scale, 1)); }
+
+/* touch-friendly everywhere */
+.ao button, .cp button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.ao-stage { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ao-qbox { user-select: text; -webkit-user-select: text; }
+
 @media (max-width: 520px) {
-  .ao-targets { grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 12px 10px; }
-  .ao-stage { height: clamp(540px, 82vh, 760px); }
+  .ao-targets { grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 10px 8px; }
+  .ao-target { min-height: 76px; padding: 14px 8px 8px; font-size: calc(12.5px * var(--st-scale, 1)); }
+  /* dvh tracks the mobile address bar, so the stage never hides under it */
+  .ao-stage { height: clamp(520px, calc(100vh - 150px), 760px); height: clamp(520px, calc(100dvh - 150px), 760px); border-radius: 12px; }
+  .ao-shipzone { height: 64px; }
+  .ao-ship { width: 54px; height: 64px; }
+  .ao-qbox { max-height: 50%; padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .ao-life { padding: 10px 14px; min-height: 44px; }
+  .ao-card { padding: 18px 14px; }
+  .ao-card .hub-btn, .ao-fb .hub-btn { min-height: 44px; }
+  .ao-tools .gm-reveal { min-height: 36px; }
+  .gm-stats { gap: 6px; flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ao-target, .ao-target.is-armed, .ao-bosstag, .ao-flame { animation: none; }

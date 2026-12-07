@@ -16,7 +16,7 @@ const CHUNK_OVERLAP = 100
 // ===== CHUNKING =====
 // Splits long text into overlapping chunks so each request stays within
 // the model's context limits — identical strategy to the extension.
-function chunkText(text) {
+export function chunkText(text) {
   const chunks = []
   let start = 0
 

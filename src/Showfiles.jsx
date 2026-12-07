@@ -26,6 +26,8 @@ import racoon_learn from '/imgs/racoon_learn.jpg'
 import racoon_save from '/imgs/save.jpg'
 import PdfViewer from './menu/PdfViewer'
 import SolutionAIPanel, { AI_TOOLS, solutionToPlainText } from './features/SolutionAITools'
+import TextSettings from './features/TextSettings'
+import { useTextPrefs, prefsStyle, prefsAttrs } from './lib/readerPrefs'
 import { onCredits } from './lib/creditsBus'
 import { getAllCachedSolutions, readStudioUi, writeStudioUi } from './lib/solutionCache'
 import { HighlightProvider, HlHtml } from './features/highlight/Highlighter'
@@ -408,6 +410,7 @@ const Showfiles = ({
 }) => {
   const navigate = useNavigate()
   const location = useLocation()
+  const [textPrefs] = useTextPrefs()
   const uiId = studioOnly ? 'home' : fileId
   // Where the student left this solution last time (drawer, tool, view, tab…).
   const savedUiRef = useRef(null)
@@ -725,7 +728,10 @@ const Showfiles = ({
 
         {/* ── Solutions drawer ── */}
         {solnsOpen && (
-          <div className={`sf-drawer ${expanded ? 'sf-drawer--expanded' : ''} ${studioOnly ? 'sf-drawer--studio' : ''}`}>
+          <div
+            className={`sf-drawer ${expanded ? 'sf-drawer--expanded' : ''} ${studioOnly ? 'sf-drawer--studio' : ''}`}
+            data-st-scope="" style={prefsStyle(textPrefs)} {...prefsAttrs(textPrefs)}
+          >
             {/* Drawer topbar */}
             <div className="sf-drawer__topbar">
               {!studioOnly && (
@@ -757,6 +763,7 @@ const Showfiles = ({
               >
                 {expanded ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
               </button>
+              <TextSettings compact />
               <div className="sf-drawer__credits">
                 <ModelPicker
                   currentVal={selectedVal}
@@ -1521,9 +1528,9 @@ const STYLES = `
   .sf-content__loading { display: flex; flex-direction: column; padding-top: 8px; }
 
   /* Prose styles */
-  .sf-prose { font-size: 14px; line-height: 1.75; color: #ccd0da; }
+  .sf-prose { font-size: calc(14px * var(--st-scale, 1)); line-height: var(--st-line, 1.75); color: #ccd0da; font-family: var(--st-font, inherit); letter-spacing: var(--st-letter, 0); max-width: var(--st-width, none); }
   .sf-prose h1,.sf-prose h2,.sf-prose h3 { color: #e8e8f0; margin: 1.2em 0 .4em; font-weight: 600; }
-  .sf-prose h3 { font-size: 15px; color: #a5b4fc; }
+  .sf-prose h3 { font-size: calc(15px * var(--st-scale, 1)); color: #a5b4fc; }
   .sf-prose p { margin: 0 0 .9em; }
   .sf-prose code {
     background: #1e1e2a;

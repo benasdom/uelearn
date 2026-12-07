@@ -17,11 +17,14 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import {
   ListChecks, Layers, GraduationCap, Mic, MessagesSquare,
-  Clapperboard, Library, Timer, ArrowLeft, AlertTriangle, Gamepad2,
+  Clapperboard, Library, Timer, ArrowLeft, AlertTriangle, Gamepad2, Headphones, FlaskConical,
 } from 'lucide-react'
 
 import { courseSourceKey } from '../lib/mistakeBank'
 import { hashText } from '../lib/gameQuestions'
+import { useTextPrefs, prefsStyle, prefsAttrs } from '../lib/readerPrefs'
+import TextSettings from './TextSettings'
+import './styles/studio.css'
 
 const AIGenerator   = lazy(() => import('./AIGenerator'))
 const AITutor       = lazy(() => import('./AITutor'))
@@ -31,6 +34,8 @@ const MediaStudio   = lazy(() => import('./MediaStudio'))
 const Flashcards    = lazy(() => import('./Flashcards'))
 const MockTest      = lazy(() => import('./MockTest'))
 const McqGame       = lazy(() => import('./McqGame'))
+const ReadAloud     = lazy(() => import('./ReadAloud'))
+const ResearchStudio = lazy(() => import('./ResearchStudio'))
 
 // ─── Tool registry ────────────────────────────────────────────────────────────
 // `group` splits the strip into "create with AI" and "study what you made".
@@ -42,6 +47,8 @@ export const AI_TOOLS = [
   { key: 'chat',       group: 'create', label: 'Chat',        Icon: MessagesSquare, blurb: 'Ask follow-up questions about this solution.' },
   { key: 'media',      group: 'create', label: 'Image & Video', Icon: Clapperboard, blurb: 'Generate an image or a short video. Uses credits.' },
   { key: 'games',      group: 'create', label: 'Games',       Icon: Gamepad2,      blurb: 'Pick a game and play it with questions from this solution.' },
+  { key: 'readaloud',  group: 'create', label: 'Read aloud',  Icon: Headphones,    blurb: 'Words pop up one at a time while a natural voice reads — paste or upload anything.' },
+  { key: 'research',   group: 'create', label: 'Research',    Icon: FlaskConical,  blurb: 'Literature, evidence, stats and thesis help.' },
   { key: 'decks',      group: 'study',  label: 'My decks',    Icon: Library,       blurb: 'Review your flashcard decks with spaced repetition.' },
   { key: 'tests',      group: 'study',  label: 'Mock tests',  Icon: Timer,         blurb: 'Take timed practice tests you have saved.' },
 ]
@@ -140,6 +147,7 @@ export default function SolutionAIPanel({ activeTool, onSelectTool, onClose, sou
       tutorText: text ? `${course ? `“${course}” — ` : ''}${text.slice(0, TUTOR_SEED_CAP)}` : '',
       podcastTopic: text ? `${course ? `${course}: ` : ''}${text.slice(0, PODCAST_SEED_CAP)}` : '',
       chatContext: `${course ? `${course}. ` : ''}${text}`,
+      readText: text,
       mediaPrompt: course ? `Educational illustration for the topic: ${course}` : '',
     }
   }, [sourceText, courseName])
@@ -175,6 +183,10 @@ export default function SolutionAIPanel({ activeTool, onSelectTool, onClose, sou
         return <MediaStudio compact initialPrompt={seeds.mediaPrompt} />
       case 'games':
         return <McqGame sourceText={seeds.quizText} courseName={courseName} title="Study games" active={activeTool === 'games'} trackKey={trackKey} />
+      case 'readaloud':
+        return <ReadAloud embedded initialText={seeds.readText} initialLabel={courseName || 'This solution'} />
+      case 'research':
+        return <ResearchStudio />
       case 'decks':
         return <Flashcards />
       case 'tests':
@@ -187,11 +199,12 @@ export default function SolutionAIPanel({ activeTool, onSelectTool, onClose, sou
   const toMount = new Set(opened)
   if (activeTool) toMount.add(activeTool)
 
+  const [textPrefs] = useTextPrefs()
   const meta = activeTool ? TOOL_BY_KEY[activeTool] : null
   const needsText = activeTool && ['quiz', 'flashcards', 'tutor', 'podcast'].includes(activeTool)
 
   return (
-    <div className="sf-ai" hidden={!activeTool}>
+    <div className="sf-ai" hidden={!activeTool} data-st-scope="" style={prefsStyle(textPrefs)} {...prefsAttrs(textPrefs)}>
       {meta && (
         <div className="sf-ai__head">
           <button type="button" className="sf-pill-btn" onClick={onClose} title="Back to the solution">
@@ -201,6 +214,7 @@ export default function SolutionAIPanel({ activeTool, onSelectTool, onClose, sou
             <span className="sf-ai__title"><meta.Icon size={15} /> {meta.label}</span>
             <span className="sf-ai__blurb">{meta.blurb}</span>
           </div>
+          <div style={{ marginLeft: 'auto' }}><TextSettings compact /></div>
         </div>
       )}
 
@@ -212,7 +226,7 @@ export default function SolutionAIPanel({ activeTool, onSelectTool, onClose, sou
 
       <div className="sf-ai__body">
         {[...toMount].map((key) => (
-          <div key={key} className="sf-ai__pane" hidden={key !== activeTool}>
+          <div key={key} className={`sf-ai__pane${key === 'games' || key === 'readaloud' ? '' : ' st-zoom'}`} data-tool={key} hidden={key !== activeTool}>
             <ToolBoundary name={key}>
               <Suspense fallback={<ToolLoading />}>{renderTool(key)}</Suspense>
             </ToolBoundary>

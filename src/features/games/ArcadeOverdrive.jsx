@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Rocket, Plane, Shield, Pause, Play, Eye, Zap, Snowflake, Lightbulb, SkipForward,
-  Pin, PinOff, Trash2, Crosshair, Volume2,
+  Pin, PinOff, Trash2, Crosshair, Volume2, LayoutGrid,
 } from 'lucide-react'
 import { loadState, saveState } from '../../lib/localStore'
 import { shuffle, saveQuestionsAsMockTest } from '../../lib/gameQuestions'
+import { speak as speakNatural, getVoicesAsync, usableVoices } from '../../lib/voice'
 import { Stat, useGameKeys, LETTERS } from './gameKit'
 import { HText } from '../highlight/Highlighter'
 import { hlKeys } from '../highlight/highlightStore'
@@ -17,18 +18,18 @@ import '../styles/arcade.css'
 // bonus, streak multiplier, lifelines and a persistent pinned-notes deck.
 // Finishes via onComplete({ won, score, correct, total, missed, review, bestStreak }).
 
-const SECTOR = 10
+const BASE_SECTOR = 10
 const TIME_LIMIT = 15
 const START_CHARGES = { emp: 1, freeze: 1, hint: 2 }
 const SHIP_KEY = 'game-overdrive-ship'
 const NOTES_KEY = 'game-overdrive-notes'
 
-const SHIPS = [
+export const SHIPS = [
   { key: 'apex', name: 'Apex Interceptor', note: 'Balanced · 3 shields · lock, then fire', color: '#22d3ee', lives: 3, mult: 1, quick: false },
   { key: 'phantom', name: 'Phantom Speeder', note: 'One-tap fire · ×1.25 score · 2 shields', color: '#f472b6', lives: 2, mult: 1.25, quick: true },
   { key: 'aegis', name: 'Aegis Juggernaut', note: '4 shields · ×0.9 score', color: '#fbbf24', lives: 4, mult: 0.9, quick: false },
 ]
-const SHIP_ICONS = [Rocket, Plane, Shield]
+export const SHIP_ICONS = [Rocket, Plane, Shield]
 const TIPS = [
   'The last target of every sector is a BOSS — double points.',
   'Answer fast: the speed bonus drains over 15 seconds.',
@@ -48,8 +49,11 @@ const hashStr = (str) => {
 const questionKey = (q) => (q._id ? String(q._id) : hashStr(`${q.q}|${[...q.options].sort().join('|')}`))
 const snapshot = (q, key) => ({ _id: key, q: q.q, options: [...q.options], correct: q.correct, explanation: q.explanation || '' })
 
-export default function ArcadeOverdrive({ questions, active, sfx, onComplete, onAnswer, best = 0 }) {
-  const [phase, setPhase] = useState('brief')
+// `campaign` (optional) turns this into a saved, level-by-level course run — see
+// features/games/CampaignHub.jsx. Shape: { sectorSize, startSector, resume, statusOf(qi),
+// onSave(snapshot), onAnswer(qi, 'c'|'w'|'r'), onSectorCleared(sector, info), onExit() }.
+export default function ArcadeOverdrive({ questions, active, sfx, onComplete, onAnswer, best = 0, campaign }) {
+  const [phase, setPhase] = useState(campaign ? 'play' : 'brief')
   const [shipIdx, setShipIdx] = useState(() => {
     const v = loadState(SHIP_KEY, 0)
     return Number.isInteger(v) && SHIPS[v] ? v : 0
@@ -68,7 +72,7 @@ export default function ArcadeOverdrive({ questions, active, sfx, onComplete, on
   if (phase === 'brief') {
     return <Briefing shipIdx={shipIdx} onShip={pickShip} onLaunch={() => setPhase('play')} best={best} count={questions.length} notes={notes} updateNotes={updateNotes} />
   }
-  return <Battle questions={questions} ship={SHIPS[shipIdx]} active={active} sfx={sfx} onComplete={onComplete} onAnswer={onAnswer} best={best} notes={notes} updateNotes={updateNotes} />
+  return <Battle questions={questions} ship={SHIPS[shipIdx]} active={active} sfx={sfx} onComplete={onComplete} onAnswer={onAnswer} best={best} notes={notes} updateNotes={updateNotes} campaign={campaign} />
 }
 
 // ─── Briefing ────────────────────────────────────────────────────────────────
@@ -77,7 +81,7 @@ function Briefing({ shipIdx, onShip, onLaunch, best, count, notes, updateNotes }
   const [showNotes, setShowNotes] = useState(false)
   const [msg, setMsg] = useState(null)
   const list = Object.values(notes).sort((a, b) => b.pinnedAt - a.pinnedAt)
-  const sectors = Math.ceil(count / SECTOR)
+  const sectors = Math.ceil(count / BASE_SECTOR)
 
   const practise = () => {
     try {
@@ -107,7 +111,7 @@ function Briefing({ shipIdx, onShip, onLaunch, best, count, notes, updateNotes }
 
       <p className="ao-label">2 · Mission</p>
       <ul className="ao-list">
-        <li>{count} targets in {sectors} sector{sectors === 1 ? '' : 's'} of up to {SECTOR}. Each answer is a target — <strong>lock on</strong>, then <strong>fire</strong>.</li>
+        <li>{count} targets in {sectors} sector{sectors === 1 ? '' : 's'} of up to {BASE_SECTOR}. Each answer is a target — <strong>lock on</strong>, then <strong>fire</strong>.</li>
         <li>A wrong shot costs a shield. Chain correct shots for up to ×5, and shoot fast for a speed bonus.</li>
         <li>The last target in a sector is a <strong>boss</strong> (×2). Checkpoint at 30%, extra life at 50%.</li>
         <li><strong>EMP</strong> removes two wrong targets, <strong>Freeze</strong> stops the speed clock, <strong>Hint</strong> marks the answer — each halves that question’s points. <strong>Reveal</strong> costs no shield.</li>
@@ -152,7 +156,9 @@ function Briefing({ shipIdx, onShip, onLaunch, best, count, notes, updateNotes }
 
 // ─── Battle ──────────────────────────────────────────────────────────────────
 
-function Battle({ questions, ship, active, sfx, onComplete, onAnswer, best, notes, updateNotes }) {
+function Battle({ questions, ship, active, sfx, onComplete, onAnswer, best, notes, updateNotes, campaign }) {
+  const SECTOR = (campaign && campaign.sectorSize) || BASE_SECTOR
+  const startSec = (campaign && campaign.startSector) || 0
   const total = questions.length
   const sectors = Math.ceil(total / SECTOR)
   const bounds = (sec) => [sec * SECTOR, Math.min(total, (sec + 1) * SECTOR)]
@@ -199,16 +205,39 @@ function Battle({ questions, ship, active, sfx, onComplete, onAnswer, best, note
     }
   }
 
-  const [s, setS] = useState(() => ({
-    phase: 'intro', sector: 0, qi: 0, lives: ship.lives, score: 0, streak: 0, bestStreak: 0,
-    charges: { ...START_CHARGES }, order: [], armed: null, angle: 0, removed: [], hint: false,
-    frozen: false, assisted: false, time: TIME_LIMIT, feedback: null, cp: null, revive: false,
-    elSector: -1, overlays: [], editor: null, sectorScore: 0, sectorCharges: { ...START_CHARGES },
-    summary: null, count: 3,
-  }))
+  const [s, setS] = useState(() => {
+    const base = {
+      phase: 'intro', sector: startSec, qi: startSec * SECTOR, lives: ship.lives, score: 0, streak: 0, bestStreak: 0,
+      charges: { ...START_CHARGES }, order: [], armed: null, angle: 0, removed: [], hint: false,
+      frozen: false, assisted: false, time: TIME_LIMIT, feedback: null, cp: null, revive: false,
+      elSector: -1, overlays: [], editor: null, sectorScore: 0, sectorCharges: { ...START_CHARGES },
+      summary: null, count: 3,
+    }
+    // Carry on from a saved run: same question, lives, score, checkpoint and lifelines.
+    const r = campaign && campaign.resume
+    if (r && r.sector === startSec && r.qi >= startSec * SECTOR && r.qi < total) {
+      return {
+        ...base, ...r, lives: Math.min(ship.lives, Math.max(0, r.lives)), order: shuffle(questions[r.qi].options.map((_, i) => i)),
+        overlays: [], editor: null, armed: null, angle: 0, removed: [], hint: false, frozen: false, time: TIME_LIMIT, count: 3, summary: null,
+      }
+    }
+    return base
+  })
   const sRef = useRef(s)
   useEffect(() => { sRef.current = s; sfxRef.current = sfx; doneRef.current = onComplete; answerRef.current = onAnswer; notesRef.current = notes })
   useEffect(() => () => clearTimeout(timerRef.current), [])
+
+  // Campaign: save after every question so closing the app never loses progress.
+  useEffect(() => {
+    if (!campaign || !campaign.onSave) return
+    if (!['intro', 'aim', 'feedback', 'over'].includes(s.phase)) return
+    campaign.onSave({
+      sector: s.sector, qi: s.qi, phase: s.phase, lives: s.lives, score: s.score, streak: s.streak, bestStreak: s.bestStreak,
+      charges: s.charges, cp: s.cp, revive: s.revive, elSector: s.elSector, sectorScore: s.sectorScore,
+      sectorCharges: s.sectorCharges, feedback: s.feedback,
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.phase, s.qi, s.sector, s.lives])
 
   const say = (n) => sfxRef.current?.(n)
   const showToast = (t) => { setToast(t); setTimeout(() => setToast((c) => (c === t ? null : c)), 1400) }
@@ -332,11 +361,13 @@ function Battle({ questions, ship, active, sfx, onComplete, onAnswer, best, note
       const pts = Math.round((100 + speed) * mult * ship.mult * (bossHit ? 2 : 1) * (st.assisted ? 0.5 : 1))
       reviewRef.current[st.qi] = { q: qq, status: 'correct', picked: idx, points: pts }
       answerRef.current?.(qq, true)
+      campaign?.onAnswer?.(st.qi, 'c')
       say('correct'); say('explode'); burst(x, y, '#34d399')
       setS((p) => ({ ...p, phase: 'feedback', score: p.score + pts, streak: p.streak + 1, bestStreak: Math.max(p.bestStreak, p.streak + 1), feedback: { status: 'correct', pts, speed, mult, boss: bossHit, picked: idx } }))
     } else {
       reviewRef.current[st.qi] = { q: qq, status: 'wrong', picked: idx, points: 0 }
       answerRef.current?.(qq, false)
+      campaign?.onAnswer?.(st.qi, 'w')
       say('wrong'); burst(x, y, '#f87171'); shake()
       bumpMiss(qq, qq.options[idx])
       setS((p) => ({ ...p, phase: 'feedback', lives: Math.max(0, p.lives - 1), streak: 0, feedback: { status: 'wrong', pts: 0, picked: idx } }))
@@ -386,6 +417,7 @@ function Battle({ questions, ship, active, sfx, onComplete, onAnswer, best, note
     if (!canAct()) return
     reviewRef.current[st.qi] = { q: questions[st.qi], status: 'revealed', picked: null, points: 0 }
     answerRef.current?.(questions[st.qi], false, 'revealed')
+    campaign?.onAnswer?.(st.qi, 'r')
     say('select')
     setS((p) => ({ ...p, phase: 'feedback', streak: 0, feedback: { status: 'revealed', pts: 0, picked: null } }))
   }
@@ -410,7 +442,10 @@ function Battle({ questions, ship, active, sfx, onComplete, onAnswer, best, note
   const sectorBonus = (st) => {
     const [a, b] = bounds(st.sector)
     let perfect = true
-    for (let i = a; i < b; i++) if (reviewRef.current[i]?.status !== 'correct') perfect = false
+    for (let i = a; i < b; i++) {
+      const known = reviewRef.current[i]?.status || (campaign && campaign.statusOf && ({ c: 'correct' })[campaign.statusOf(i)])
+      if (known !== 'correct') perfect = false
+    }
     return { bonus: st.lives >= ship.lives ? 500 : 250, perfect }
   }
 
@@ -420,6 +455,7 @@ function Battle({ questions, ship, active, sfx, onComplete, onAnswer, best, note
     if (st.lives <= 0) { say('lose'); setS((p) => ({ ...p, phase: 'over' })); return }
     if (st.qi + 1 < bounds(st.sector)[1]) { setS((p) => enterQuestion(p, p.qi + 1)); return }
     const { bonus, perfect } = sectorBonus(st)
+    campaign?.onSectorCleared?.(st.sector, { gain: st.score + bonus - st.sectorScore, bonus, perfect, livesLeft: st.lives })
     if (st.sector >= sectors - 1) { finish(true, st.score + bonus); return }
     say('win')
     setS((p) => ({
@@ -448,10 +484,10 @@ function Battle({ questions, ship, active, sfx, onComplete, onAnswer, best, note
   }
   const dismissOverlay = () => setS((p) => ({ ...p, overlays: p.overlays.slice(1) }))
 
-  const readAloud = () => {
+  const readAloud = async () => {
     if (!('speechSynthesis' in window)) return
-    window.speechSynthesis.cancel()
-    window.speechSynthesis.speak(new SpeechSynthesisUtterance(`${q.q}. ${q.options.map((o, i) => `Option ${i + 1}: ${o}`).join('. ')}`))
+    const voice = usableVoices(await getVoicesAsync())[0] || null
+    speakNatural(`${q.q}. ${q.options.map((o, i) => `Option ${i + 1}: ${o}`).join('. ')}`, { voice, rate: 1 })
   }
 
   // ── keyboard ──
@@ -503,6 +539,9 @@ function Battle({ questions, ship, active, sfx, onComplete, onAnswer, best, note
         {best > 0 && <Stat label="Best" value={best} />}
         <Stat label="Sector" value={`${s.sector + 1}/${sectors}`} />
         <Stat label="Target" value={`${Math.min(s.qi + 1, total)}/${total}`} />
+        {campaign && campaign.onExit && (
+          <button type="button" className="gm-icon-btn" onClick={campaign.onExit} aria-label="Back to sectors" title="Sectors — progress is saved"><LayoutGrid size={16} /></button>
+        )}
         <button type="button" className="gm-icon-btn" disabled={s.phase === 'firing'} onClick={() => setPaused((v) => !v)} aria-label={paused ? 'Resume' : 'Pause'} title="Pause (P)">
           {paused ? <Play size={16} /> : <Pause size={16} />}
         </button>
@@ -642,7 +681,10 @@ function Battle({ questions, ship, active, sfx, onComplete, onAnswer, best, note
               <p>Score {s.score}</p>
               <p className="ao-card__tip">{s.lives >= ship.lives ? 'Perfect shields' : 'Shields bonus'} +{s.summary.bonus} · +1 Hint{s.summary.perfect ? ' · flawless: +1 EMP' : ''}</p>
               <p>Next: sector {s.sector + 2} — {bounds(s.sector + 1)[1] - bounds(s.sector + 1)[0]} targets</p>
-              <button type="button" className="hub-btn" onClick={nextSector}>Next sector</button>
+              <div className="ao-row ao-row--center">
+                <button type="button" className="hub-btn" onClick={nextSector}>Next sector</button>
+                {campaign && campaign.onExit && <button type="button" className="hub-btn hub-btn-ghost" onClick={campaign.onExit}>Sectors</button>}
+              </div>
             </div>
           </div>
         )}

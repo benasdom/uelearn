@@ -1,46 +1,93 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import "../features/styles/studio.css";
 
-export default function 
-PdfViewer({ url, setIframeLoaded }) {
-  const [isMobile, setIsMobile] = useState(false);
+// Past-question PDF viewer.
+//
+// Desktop: the PDF itself in an iframe.
+// Phones:  Google's viewer wraps the PDF, because mobile browsers (iOS Safari
+//          especially) only show the first page of a raw PDF in an iframe.
+//
+// The frame is ALWAYS visible. (It used to be hidden with opacity: 0 on phones,
+// which is what made the PDF vanish.) While it loads, a page-shaped skeleton
+// sits on top; if it is slow or blank the student gets Retry / Open buttons
+// instead of an empty screen.
+
+const SLOW_MS = 9000   // show "taking long?" actions
+const GIVE_UP_MS = 16000 // never leave the top bar waiting on the frame
+
+export default function PdfViewer({ url, setIframeLoaded }) {
+  const [isMobile, setIsMobile] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(max-width: 768px)").matches
+  );
+  const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState("loading"); // loading | slow | ready
   const fullUrl = `${url}`;
+  const readyRef = useRef(false);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia("(max-width: 768px)");
-
     setIsMobile(mediaQuery.matches);
-
-    // 3. Listen for screen size changes
     const handler = (e) => setIsMobile(e.matches);
     mediaQuery.addEventListener("change", handler);
-
     return () => mediaQuery.removeEventListener("change", handler);
   }, []);
 
-  // 4. Use if/else logic to return different iframes
-  if (isMobile) {
-    return (
-      <iframe
-        className="loadpdf"
-        src={`https://docs.google.com/viewer?url=${fullUrl}`}
-        title="Mobile View"
-        style={{ width: "100%", height: "100vh", border: "none" ,opacity:"0"}}
-onLoad={() => setTimeout(() => setIframeLoaded(true), 4000)}
+  const markReady = useCallback(() => {
+    readyRef.current = true;
+    setStatus("ready");
+    setTimeout(() => setIframeLoaded?.(true), 500);
+  }, [setIframeLoaded]);
 
-      />
-    );
-  } else {
-    return (
-      <iframe
-        className="loadpdf"
-        src={fullUrl}
-        title="Laptop View"
-        style={{ width: "100%", height: "100vh", border: "none" }}
-onLoad={() => setTimeout(() => setIframeLoaded(true), 4000)}
+  // Each (re)load: start the slow / give-up clocks.
+  useEffect(() => {
+    readyRef.current = false;
+    setStatus("loading");
+    const slow = setTimeout(() => { if (!readyRef.current) setStatus("slow"); }, SLOW_MS);
+    const giveUp = setTimeout(() => { if (!readyRef.current) setIframeLoaded?.(true); }, GIVE_UP_MS);
+    return () => { clearTimeout(slow); clearTimeout(giveUp); };
+  }, [attempt, isMobile, fullUrl, setIframeLoaded]);
 
+  const src = isMobile
+    ? `https://docs.google.com/viewer?embedded=true&url=${encodeURIComponent(fullUrl)}${attempt ? `&r=${attempt}` : ""}`
+    : fullUrl;
+
+  return (
+    <div className="pv-root">
+      <iframe
+        key={`${isMobile}-${attempt}`}
+        className="loadpdf pv-frame"
+        src={src}
+        title={isMobile ? "Mobile View" : "Laptop View"}
+        onLoad={markReady}
+        allow="fullscreen"
       />
-    );
-  }
+
+      <div className={`pv-skel ${status === "ready" ? "is-done" : ""}`} aria-hidden={status === "ready"} role="status">
+        <div className="pv-skel__status">
+          <span className="pv-spin" />
+          {status === "slow" ? "Still loading — large papers can take a moment…" : "Loading the past question…"}
+        </div>
+        {[0, 1].map((p) => (
+          <div className="pv-page" key={p}>
+            <span className="st-skel" style={{ height: 16, width: "55%" }} />
+            <span className="st-skel" style={{ height: 11, width: "92%" }} />
+            <span className="st-skel" style={{ height: 11, width: "84%" }} />
+            <span className="st-skel" style={{ height: 11, width: "90%" }} />
+            <span className="st-skel" style={{ height: 11, width: "62%" }} />
+            <span className="st-skel" style={{ height: 90, width: "100%", marginTop: 6 }} />
+          </div>
+        ))}
+      </div>
+
+      {status === "slow" && (
+        <div className="pv-actions">
+          <button type="button" onClick={() => setAttempt((n) => n + 1)}>Retry</button>
+          <a className="is-ghost" href={fullUrl} target="_blank" rel="noopener noreferrer">Open PDF in a new tab</a>
+          <button type="button" className="is-ghost" onClick={() => setStatus("ready")}>Hide this</button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 

@@ -4,6 +4,7 @@ import { bumpGenerations } from '../lib/activity'
 import { loadState, saveState, removeState } from '../lib/localStore'
 import { getPending, trackPending } from '../lib/pendingRequests'
 import SaveToSolutions from './SaveToSolutions'
+import { AttachButton } from './SourceInput'
 
 const MAX_SAVED_MESSAGES = 80
 
@@ -135,6 +136,11 @@ export default function ChatInterface({ context = '', saveTitle = 'AI chat trans
 
       {error && <div className="hub-error">{error}</div>}
 
+      <AttachButton
+        label="Attach file"
+        note="adds its text to your message"
+        onText={(t) => setDraft((prev) => `${prev.trim() ? `${prev.trim()}\n\n` : ''}${t.slice(0, 3000)}${t.length > 3000 ? '\n…' : ''}`)}
+      />
       <div className="hub-chat-input-row">
         <textarea
           className="hub-textarea"
