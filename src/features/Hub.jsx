@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   Sparkles, Clapperboard, Layers, Timer, Bookmark, CalendarDays,
-  MessagesSquare, Flame, X, FlaskConical, Headphones,
+  MessagesSquare, Flame, X, FlaskConical, Headphones, Gamepad2,
 } from 'lucide-react'
 import { getFromLocalStorage } from '../menu/fromlocal'
 import { getActivity } from '../lib/activity'
@@ -17,12 +17,16 @@ import GeneratorStudio from './GeneratorStudio'
 import MediaStudio from './MediaStudio'
 import Achievements from './Achievements'
 import ReadAloud from './ReadAloud'
+import McqGame from './McqGame'
+import { useTextPrefs, prefsStyle, prefsAttrs } from '../lib/readerPrefs'
+import TextSettings from './TextSettings'
 import './styles/hub.css'
 
 const TILES = [
   { key: 'ai-generator', Icon: Sparkles,        label: 'Generator Studio', desc: 'Quizzes, tutor, podcast, chat & video' },
   { key: 'media-studio', Icon: Clapperboard,     label: 'AI Studio',        desc: 'Image & video generation' },
   { key: 'read-aloud',   Icon: Headphones,        label: 'Read Aloud',       desc: 'Speed-read notes, one word at a time' },
+  { key: 'games',        Icon: Gamepad2,          label: 'Games & Campaign', desc: 'Turn slides into 300+ exam-style questions' },
   { key: 'flashcards',   Icon: Layers,           label: 'Flashcards',       desc: 'Spaced-repetition decks' },
   { key: 'mocktest',     Icon: Timer,            label: 'Mock Tests',       desc: 'Timed practice runs' },
   { key: 'library',      Icon: Bookmark,         label: 'Library',          desc: 'Saved notes & bookmarks' },
@@ -106,7 +110,8 @@ export default function Hub({ onNavigate }) {
     )
   }
   if (view === 'media-studio') return <BackWrap onBack={() => setView(null)}><MediaStudio /></BackWrap>
-  if (view === 'read-aloud') return <BackWrap onBack={() => setView(null)}><ReadAloud /></BackWrap>
+  if (view === 'read-aloud') return <BackWrap zoom={false} onBack={() => setView(null)}><ReadAloud /></BackWrap>
+  if (view === 'games') return <BackWrap zoom={false} onBack={() => setView(null)}><McqGame title="Study games" /></BackWrap>
   if (view === 'flashcards') return <BackWrap onBack={() => setView(null)}><Flashcards /></BackWrap>
   if (view === 'mocktest') return <BackWrap onBack={() => setView(null)}><MockTest /></BackWrap>
   if (view === 'library') return <BackWrap onBack={() => setView(null)}><Library onGenerateFromNote={openGeneratorFromNote} /></BackWrap>
@@ -185,13 +190,15 @@ export default function Hub({ onNavigate }) {
   )
 }
 
-function BackWrap({ children, onBack }) {
+function BackWrap({ children, onBack, zoom = true }) {
+  const [prefs] = useTextPrefs()
   return (
-    <div className="hub-backwrap">
-      <div className="hub-backwrap__bar">
+    <div className="hub-backwrap" data-st-scope="" style={prefsStyle(prefs)} {...prefsAttrs(prefs)}>
+      <div className="hub-backwrap__bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <button className="hub-btn hub-btn-ghost" onClick={onBack}>← Hub</button>
+        {zoom ? <TextSettings /> : <span />}
       </div>
-      {children}
+      <div className={zoom ? 'st-zoom' : undefined}>{children}</div>
     </div>
   )
 }

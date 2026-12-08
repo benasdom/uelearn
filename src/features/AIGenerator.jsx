@@ -2,13 +2,14 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { loadState, saveState, removeState, makeId } from '../lib/localStore'
 import { initialCardState } from '../lib/spacedRepetition'
 import { generateExercisesFromText, estimateRequests } from '../lib/aiGenerator'
-import { extractTextFromFile, releaseOcrWorker, classifyFile, SUPPORTED_ACCEPT } from '../lib/fileExtract'
+import { extractTextFromFile, releaseOcrWorker, classifyFile, SUPPORTED_ACCEPT, MAX_FILE_MB } from '../lib/fileExtract'
 import { bumpGenerations } from '../lib/activity'
 import { mistakesAsExercises, recordAnswer, subscribeMistakes } from '../lib/mistakeBank'
 import { HText, OptionButton } from './highlight/Highlighter'
 import { hlKeys } from './highlight/highlightStore'
 import SaveToSolutions from './SaveToSolutions'
 import './styles/hub.css'
+import './styles/studio.css'
 import './styles/mistakes.css'
 
 const NOTES_KEY = 'notes'
@@ -24,6 +25,8 @@ const TYPE_META = {
 const FILE_KIND_ICON = {
   pdf: '📄',
   docx: '📝',
+  pptx: '📊',
+  'legacy-ppt': '📊',
   'legacy-doc': '📝',
   image: '🖼️',
   text: '📃',
@@ -609,7 +612,7 @@ export default function AIGenerator({ initialText = '', initialSourceLabel = '',
           <p className="hub-eyebrow">{modeMeta.eyebrow}</p>
           <h2 className="hub-title">{modeMeta.title}</h2>
           <p style={{ fontSize: 13, color: 'var(--hub-text-muted)', marginTop: -10, marginBottom: 16 }}>
-            Paste notes, upload a PDF/Word doc/image, or pick a saved note — get multiple-choice, fill-in-the-blank, and flashcard questions generated automatically.
+            Paste notes, upload a PDF/Word doc/slides/image, or pick a saved note — get multiple-choice, fill-in-the-blank, and flashcard questions generated automatically.
           </p>
         </>
       )}
@@ -658,7 +661,7 @@ export default function AIGenerator({ initialText = '', initialSourceLabel = '',
             <div style={{ fontSize: 28 }}>📤</div>
             <div style={{ fontWeight: 700, marginTop: 6 }}>Drop files here or click to browse</div>
             <div style={{ fontSize: 12, color: 'var(--hub-text-muted)', marginTop: 4 }}>
-              PDF, Word (.docx), images (PNG/JPG), or plain text — up to 25MB each
+              PDF, Word (.docx), PowerPoint (.pptx), images (PNG/JPG), or plain text — up to {MAX_FILE_MB} MB each
             </div>
           </div>
 
@@ -679,7 +682,11 @@ export default function AIGenerator({ initialText = '', initialSourceLabel = '',
                               <div className="hub-progress-fill" style={{ width: `${Math.max(6, Math.round(f.progress * 100))}%` }} />
                             </div>
                             <div style={{ fontSize: 11, color: 'var(--hub-text-muted)', marginTop: 4 }}>
-                              {f.kind === 'image' ? 'Reading text (OCR)…' : 'Extracting text…'} {Math.round(f.progress * 100)}%
+                              {f.kind === 'image' ? 'Reading text (OCR)…' : f.kind === 'pptx' ? 'Reading slides…' : 'Extracting text…'} {Math.round(f.progress * 100)}%
+                            </div>
+                            <div className="st-skel-stack" style={{ marginTop: 8 }} aria-hidden="true">
+                              <span className="st-skel" style={{ height: 10, width: '90%' }} />
+                              <span className="st-skel" style={{ height: 10, width: '70%' }} />
                             </div>
                           </div>
                         )}

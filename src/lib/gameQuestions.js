@@ -69,6 +69,9 @@ export function toGameQuestion(raw) {
     options: kept.map((i) => cleaned[i]),
     correct,
     explanation: clean(raw.explanation) || null,
+    // Course-campaign bookkeeping (document section / generation pass), kept when present.
+    ...(Number.isInteger(raw._c) ? { _c: raw._c } : {}),
+    ...(Number.isInteger(raw._p) ? { _p: raw._p } : {}),
   }
 }
 

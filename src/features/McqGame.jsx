@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { ArrowLeft, Play, RotateCcw, Volume2, VolumeX, Trophy, ShieldAlert, Sparkles, Library, Maximize2, Minimize2, Target, X } from 'lucide-react'
+import { ArrowLeft, Play, RotateCcw, Volume2, VolumeX, Trophy, ShieldAlert, Sparkles, Library, Maximize2, Minimize2, Target, X, Flame } from 'lucide-react'
 import { loadState, saveState, makeId } from '../lib/localStore'
 import { estimateRequests } from '../lib/aiGenerator'
 import {
@@ -15,6 +15,9 @@ import { useSfx } from './games/gameKit'
 import { HText } from './highlight/Highlighter'
 import { hlKeys } from './highlight/highlightStore'
 import SaveToSolutions from './SaveToSolutions'
+import CampaignHub from './games/CampaignHub'
+import TextSettings from './TextSettings'
+import { useTextPrefs, prefsStyle, prefsAttrs } from '../lib/readerPrefs'
 import './styles/hub.css'
 import './styles/games.css'
 import './styles/mistakes.css'
@@ -78,7 +81,8 @@ function useOpenCount(trackKey) {
  */
 export default function McqGame({ questions: provided, sourceText = '', courseName = '', title = 'Study Games', onBack, active = true, trackKey = '' }) {
   const [pool, setPool] = useState(() => toGameQuestions(provided))
-  const [stage, setStage] = useState('menu') // menu | playing | results
+  const [stage, setStage] = useState('menu') // menu | playing | results | campaign
+  const [textPrefs] = useTextPrefs()
   const [gameKey, setGameKey] = useState(null)
   const [round, setRound] = useState([])
   const [runId, setRunId] = useState(0)
@@ -195,8 +199,21 @@ export default function McqGame({ questions: provided, sourceText = '', courseNa
 
   const backToMenu = () => { setStage('menu'); setResult(null) }
 
+  // Play an exact set of questions (e.g. a campaign's missed ones) in Arcade Overdrive.
+  const playQuestions = (list) => {
+    const g = GAME_BY_KEY.overdrive
+    if (!g || list.length < g.minQuestions) return
+    roundIdRef.current = makeId()
+    statsRef.current = { opened: 0, cleared: 0 }
+    setGameKey('overdrive')
+    setRound(list)
+    setRunId((n) => n + 1)
+    setResult(null)
+    setStage('playing')
+  }
+
   return (
-    <div ref={rootRef} className={`hub-page gm${isFull ? ' is-fs' : ''}${fakeFs ? ' is-fake-fs' : ''}`}>
+    <div ref={rootRef} className={`hub-page gm${isFull ? ' is-fs' : ''}${fakeFs ? ' is-fake-fs' : ''}`} data-st-scope="" style={prefsStyle(textPrefs)} {...prefsAttrs(textPrefs)}>
       <div className="gm-bar">
         {stage === 'playing' ? (
           <button type="button" className="hub-btn hub-btn-ghost" onClick={() => {
@@ -207,11 +224,14 @@ export default function McqGame({ questions: provided, sourceText = '', courseNa
           }}>
             <ArrowLeft size={14} /> Games
           </button>
+        ) : stage === 'campaign' ? (
+          <button type="button" className="hub-btn hub-btn-ghost" onClick={() => setStage('menu')}><ArrowLeft size={14} /> Games</button>
         ) : onBack ? (
           <button type="button" className="hub-btn hub-btn-ghost" onClick={onBack}><ArrowLeft size={14} /> Back</button>
         ) : <span />}
-        <div className="gm-bar__title">{stage === 'playing' && game ? game.name : title}</div>
+        <div className="gm-bar__title">{stage === 'playing' && game ? game.name : stage === 'campaign' ? 'Course Campaign' : title}</div>
         <div className="gm-bar__tools">
+          <TextSettings compact />
           <button type="button" className="gm-icon-btn" onClick={() => setSound((s) => !s)} aria-pressed={sound} title={sound ? 'Mute sound' : 'Turn sound on'}>
             {sound ? <Volume2 size={16} /> : <VolumeX size={16} />}
           </button>
@@ -222,8 +242,16 @@ export default function McqGame({ questions: provided, sourceText = '', courseNa
         </div>
       </div>
 
+      {stage === 'campaign' && (
+        <CampaignHub
+          sfx={sfx} active={active} seedText={sourceText} seedName={courseName}
+          onPractice={playQuestions} onClose={() => setStage('menu')}
+        />
+      )}
+
       {stage === 'menu' && (
         <Menu
+          onCampaign={() => setStage('campaign')}
           pool={pool} best={best} sourceText={sourceText} onPool={setPool} onStart={start}
           trackKey={trackKey} courseName={courseName} mode={roundMode} onMode={changeMode}
         />
@@ -249,7 +277,7 @@ export default function McqGame({ questions: provided, sourceText = '', courseNa
 
 // ─── Menu: pick a question source, then a game ───────────────────────────────
 
-function Menu({ pool, best, sourceText, onPool, onStart, trackKey, courseName, mode, onMode }) {
+function Menu({ pool, best, sourceText, onPool, onStart, trackKey, courseName, mode, onMode, onCampaign }) {
   const [saved] = useState(() => loadSavedMcqSets())
   const [busy, setBusy] = useState(false)
   const [cancelling, setCancelling] = useState(false)
@@ -332,6 +360,15 @@ function Menu({ pool, best, sourceText, onPool, onStart, trackKey, courseName, m
 
   return (
     <>
+      <button type="button" className="hub-card cp-promo" onClick={onCampaign}>
+        <span className="cp-promo__icon"><Flame size={22} /></span>
+        <span className="cp-promo__body">
+          <strong>Course Campaign</strong>
+          <span>Upload slides or notes → 300+ hard exam-style questions in levels, with checkpoints, extra lives and saved progress.</span>
+        </span>
+        <Play size={16} aria-hidden="true" />
+      </button>
+
       {trackKey && (bank.open > 0 || bank.fixed > 0) && (
         <div className="hub-card gm-mistakes">
           {bank.open > 0 ? (

@@ -4,6 +4,7 @@ import { bumpGenerations } from '../lib/activity'
 import { loadState, saveState } from '../lib/localStore'
 import { getPending, trackPending } from '../lib/pendingRequests'
 import SaveToSolutions from './SaveToSolutions'
+import { AttachButton } from './SourceInput'
 
 function restoreTutor(storageKey, initialText) {
   const saved = storageKey ? loadState(storageKey, null) : null
@@ -77,6 +78,11 @@ export default function AITutor({ initialText = '', persistKey = '' }) {
           value={topic}
           onChange={(e) => setTopic(e.target.value)}
           rows={3}
+        />
+        <AttachButton
+          label="Attach slides / notes"
+          note="or paste above"
+          onText={(t, name) => setTopic((prev) => `${prev.trim() ? `${prev.trim()}\n\n` : ''}${t.slice(0, 6000)}${t.length > 6000 ? '\n…' : ''}`)}
         />
         <button
           className="hub-btn"
