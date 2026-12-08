@@ -86,13 +86,11 @@
 }
 .ts-btn:hover, .ts-btn[aria-expanded='true'] { color: var(--hub-text, #f2f3f5); border-color: var(--hub-accent, #8b5cf6); }
 .ts-pop {
-  position: absolute; right: 0; top: calc(100% + 8px); z-index: 1300; width: min(320px, calc(100vw - 24px));
+  position: fixed; z-index: 3000; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   padding: 14px; border-radius: 14px; background: var(--hub-surface-2, #171922); color: var(--hub-text, #f2f3f5);
   border: 1px solid var(--hub-border, #23262f); box-shadow: 0 18px 40px rgba(0, 0, 0, .45); display: grid; gap: 14px;
   font-family: 'Inter', system-ui, sans-serif; zoom: 1;
 }
-.ts-pop--up { top: auto; bottom: calc(100% + 8px); }
-@media (max-width: 520px) { .ts-pop { position: fixed; left: 12px; right: 12px; width: auto; top: 64px; bottom: auto; } }
 .ts-row label { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 6px; color: var(--hub-text-muted, #8a8e99); }
 .ts-row label b { color: var(--hub-text, #f2f3f5); font-variant-numeric: tabular-nums; }
 .ts-row input[type='range'] { width: 100%; accent-color: var(--hub-accent, #8b5cf6); height: 28px; }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Play, Pause, Volume2, VolumeX, FileText, RotateCcw, ChevronsLeft, ChevronsRight,
-  SkipBack, SkipForward, Gauge, X, AlignLeft, Mic2, Sparkles,
+  SkipBack, SkipForward, Gauge, AlignLeft, Mic2, Sparkles, ClipboardPaste, UploadCloud,
 } from 'lucide-react'
 import { useWordReader, speechSupported, maxVoiceWpm } from '../lib/useWordReader'
 import { useVoice, isNaturalVoice, speak } from '../lib/voice'
@@ -70,6 +70,7 @@ export default function ReadAloud({ initialText = '', initialLabel = '', embedde
   const [label, setLabel] = useState(initialLabel)
   const [choosing, setChoosing] = useState(false) // swap material while one is loaded
   const [showText, setShowText] = useState(false)
+  const [startTab, setStartTab] = useState('paste')
 
   const [wpm, setWpm] = useState(loadWpm)
   const [muted, setMuted] = useState(() => !loadSound())
@@ -100,7 +101,7 @@ export default function ReadAloud({ initialText = '', initialLabel = '', embedde
     setText(draft)
     setChoosing(false)
   }
-  const change = () => { reader.pause(); setDraft(''); setChoosing(true) }
+  const change = (tab = 'paste') => { reader.pause(); setDraft(''); setStartTab(tab); setChoosing(true) }
 
   const onKeyDown = (e) => {
     if (!words.length) return
@@ -143,7 +144,7 @@ export default function ReadAloud({ initialText = '', initialLabel = '', embedde
         {embedded && <p className="ra-sub" style={{ marginBottom: 12 }}>Paste or upload anything — notes, slides, a past paper — and hear it read while each word pops up.</p>}
 
         <SourceInput
-          value={draft} onChange={setDraft} onSourceLabel={setLabel}
+          key={startTab} defaultTab={startTab} value={draft} onChange={setDraft} onSourceLabel={setLabel}
           placeholder="Paste the text you want to read aloud…"
           footer={(
             <div className="ra-start">
@@ -171,7 +172,20 @@ export default function ReadAloud({ initialText = '', initialLabel = '', embedde
         <span className="ra-file__name">{label || 'Your text'}</span>
         <span className="ra-file__meta">{words.length.toLocaleString()} words</span>
         <TextSettings compact />
-        <button className="ra-icon-btn" onClick={change} aria-label="Choose different material" title="Choose different material"><X size={15} /></button>
+      </div>
+
+      <div className="ra-source-row">
+        <button type="button" className="ra-source-btn" onClick={() => change('paste')}>
+          <ClipboardPaste size={15} /> Paste text
+        </button>
+        <button type="button" className="ra-source-btn" onClick={() => change('upload')}>
+          <UploadCloud size={15} /> Upload file
+        </button>
+        {initialText.trim() && text !== initialText && (
+          <button type="button" className="ra-source-btn" onClick={() => { reader.pause(); setText(initialText); setLabel(initialLabel) }}>
+            <FileText size={15} /> Use this solution
+          </button>
+        )}
       </div>
 
       <div className={`ra-stage ${playing ? 'is-playing' : ''}`} onClick={reader.toggle} role="button" aria-label={playing ? 'Pause' : 'Play'}>

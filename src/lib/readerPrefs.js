@@ -81,13 +81,13 @@ export function useTextPrefs() {
 export function prefsStyle(p) {
   const font = FONTS.find((f) => f.key === p.font)
   const width = WIDTHS.find((w) => w.key === p.width)
-  return {
-    '--st-scale': p.scale,
-    '--st-line': p.line,
-    '--st-letter': `${p.letter}em`,
-    '--st-font': font && font.stack ? font.stack : 'inherit',
-    '--st-width': width && width.css ? width.css : 'none',
-  }
+  const s = {}
+  if (p.scale !== RANGES.scale.def) s['--st-scale'] = p.scale
+  if (p.line !== RANGES.line.def) s['--st-line'] = p.line
+  if (p.letter !== RANGES.letter.def) s['--st-letter'] = `${p.letter}em`
+  if (font && font.stack) s['--st-font'] = font.stack
+  if (width && width.css) s['--st-width'] = width.css
+  return s
 }
 
 /** data-* flags so CSS only overrides what the student actually changed. */

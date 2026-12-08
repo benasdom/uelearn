@@ -18,6 +18,8 @@ import MediaStudio from './MediaStudio'
 import Achievements from './Achievements'
 import ReadAloud from './ReadAloud'
 import McqGame from './McqGame'
+import { useTextPrefs, prefsStyle, prefsAttrs } from '../lib/readerPrefs'
+import TextSettings from './TextSettings'
 import './styles/hub.css'
 
 const TILES = [
@@ -108,8 +110,8 @@ export default function Hub({ onNavigate }) {
     )
   }
   if (view === 'media-studio') return <BackWrap onBack={() => setView(null)}><MediaStudio /></BackWrap>
-  if (view === 'read-aloud') return <BackWrap onBack={() => setView(null)}><ReadAloud /></BackWrap>
-  if (view === 'games') return <BackWrap onBack={() => setView(null)}><McqGame title="Study games" /></BackWrap>
+  if (view === 'read-aloud') return <BackWrap zoom={false} onBack={() => setView(null)}><ReadAloud /></BackWrap>
+  if (view === 'games') return <BackWrap zoom={false} onBack={() => setView(null)}><McqGame title="Study games" /></BackWrap>
   if (view === 'flashcards') return <BackWrap onBack={() => setView(null)}><Flashcards /></BackWrap>
   if (view === 'mocktest') return <BackWrap onBack={() => setView(null)}><MockTest /></BackWrap>
   if (view === 'library') return <BackWrap onBack={() => setView(null)}><Library onGenerateFromNote={openGeneratorFromNote} /></BackWrap>
@@ -188,13 +190,15 @@ export default function Hub({ onNavigate }) {
   )
 }
 
-function BackWrap({ children, onBack }) {
+function BackWrap({ children, onBack, zoom = true }) {
+  const [prefs] = useTextPrefs()
   return (
-    <div className="hub-backwrap">
-      <div className="hub-backwrap__bar">
+    <div className="hub-backwrap" data-st-scope="" style={prefsStyle(prefs)} {...prefsAttrs(prefs)}>
+      <div className="hub-backwrap__bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <button className="hub-btn hub-btn-ghost" onClick={onBack}>← Hub</button>
+        {zoom ? <TextSettings /> : <span />}
       </div>
-      {children}
+      <div className={zoom ? 'st-zoom' : undefined}>{children}</div>
     </div>
   )
 }
