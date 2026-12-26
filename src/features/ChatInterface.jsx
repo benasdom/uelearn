@@ -3,6 +3,9 @@ import { askChat } from '../lib/aiConversation'
 import { bumpGenerations } from '../lib/activity'
 import { loadState, saveState, removeState } from '../lib/localStore'
 import { getPending, trackPending } from '../lib/pendingRequests'
+import { usePricing } from '../lib/pricing'
+import { copyText } from '../lib/safeHtml'
+import { Cost, Md } from './aiParts'
 import SaveToSolutions from './SaveToSolutions'
 import { AttachButton } from './SourceInput'
 
@@ -25,19 +28,22 @@ function restoreChat(storageKey) {
   return { messages: list, draft: '' }
 }
 
-// `persistKey` is opt-in: the solutions studio passes one so the conversation
-// survives leaving the page; the general Learning Hub doesn't, and keeps its
-// original start-fresh behaviour.
+// `persistKey` is opt-in: screens tied to one solution or one search pass it so
+// the conversation survives leaving the page; the general Learning Hub doesn't,
+// and keeps its original start-fresh behaviour.
 export default function ChatInterface({ context = '', saveTitle = 'AI chat transcript', persistKey = '' }) {
   const storageKey = persistKey ? `chat:${persistKey}` : null
   const restored = useRef(null)
   if (restored.current === null) restored.current = restoreChat(storageKey)
 
-  const [messages, setMessages] = useState(restored.current.messages) // { role: 'user'|'assistant', content }
+  const [messages, setMessages] = useState(restored.current.messages) // { role: 'user'|'assistant', content, followUps? }
   const [draft, setDraft] = useState(restored.current.draft)
   const [sending, setSending] = useState(() => !!(storageKey && getPending(storageKey)))
   const [error, setError] = useState(null)
-  const endRef = useRef(null)
+  const [copied, setCopied] = useState(-1)
+  const { costs } = usePricing()
+  const boxRef = useRef(null)
+  const lastRef = useRef(null)
   const mountedRef = useRef(true)
 
   useEffect(() => {
@@ -68,13 +74,16 @@ export default function ChatInterface({ context = '', saveTitle = 'AI chat trans
     if (storageKey) removeState(storageKey)
   }
 
+  // Bring the newest message into view — but only once there is a conversation,
+  // so opening a chat inside a longer page doesn't make the page jump.
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ behavior: 'smooth' })
+    if (messages.length || sending) lastRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
   }, [messages, sending])
 
   const send = async () => {
     const text = draft.trim()
     if (!text || sending) return
+    const before = messages
     const next = [...messages, { role: 'user', content: text }]
     setMessages(next)
     setDraft('')
@@ -82,8 +91,8 @@ export default function ChatInterface({ context = '', saveTitle = 'AI chat trans
     setError(null)
     // The reply is saved the moment it arrives, even if the student has left the
     // page by then — it's been paid for, so it shouldn't vanish with the screen.
-    const request = askChat(next, { context }).then((reply) => {
-      const done = [...next, { role: 'assistant', content: reply }]
+    const request = askChat(next, { context }).then(({ reply, followUps }) => {
+      const done = [...next, { role: 'assistant', content: reply, followUps }]
       if (storageKey) saveState(storageKey, capped(done))
       bumpGenerations()
       return done
@@ -93,64 +102,93 @@ export default function ChatInterface({ context = '', saveTitle = 'AI chat trans
       const done = await request
       if (mountedRef.current) setMessages(done)
     } catch (err) {
-      if (mountedRef.current) setError(err.message || 'Could not get a reply. Please try again.')
+      if (mountedRef.current) {
+        // Nothing was charged; put their words back so they can just press Send again.
+        setMessages(before)
+        setDraft(text)
+        setError(err.message || 'Could not get a reply. Please try again.')
+      }
     } finally {
       if (mountedRef.current) setSending(false)
     }
   }
 
   const onKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       send()
     }
   }
 
-  const transcript = messages.map((m) => `${m.role === 'user' ? 'You' : 'Tutor'}: ${m.content}`).join('\n\n')
+  const copy = async (i, text) => {
+    if (await copyText(text)) { setCopied(i); setTimeout(() => setCopied(-1), 1800) }
+  }
+
+  const transcript = messages.map((m) => `**${m.role === 'user' ? 'You' : 'Tutor'}:** ${m.content}`).join('\n\n')
+  const last = messages[messages.length - 1]
+  const suggestions = !sending && last?.role === 'assistant' ? last.followUps || [] : []
 
   return (
     <div className="hub-page hub-page--chat">
-      <p className="hub-eyebrow" style={{ marginBottom: 6 }}>AI CHAT</p>
+      <div className="ai-foot" style={{ margin: '0 0 8px' }}>
+        <p className="hub-eyebrow">AI CHAT</p>
+        {messages.length > 0 && (
+          <div style={{ display: 'flex', gap: 8 }}>
+            {storageKey && (
+              <button type="button" className="hub-btn hub-btn-ghost" onClick={clearChat}>Clear chat</button>
+            )}
+            <SaveToSolutions title={saveTitle} content={transcript} modelName="ai-chat" />
+          </div>
+        )}
+      </div>
 
-      {messages.length > 0 && (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 8 }}>
-          {storageKey && (
-            <button type="button" className="hub-btn hub-btn-ghost" onClick={clearChat}>Clear chat</button>
-          )}
-          <SaveToSolutions title={saveTitle} content={transcript} modelName="ai-chat" />
-        </div>
-      )}
-
-      <div className="hub-chat-scroll">
+      <div className="hub-chat-scroll" aria-live="polite">
         {messages.length === 0 && (
           <div className="hub-empty">Ask anything about your course — this stays a normal conversation, so you can follow up.</div>
         )}
         {messages.map((m, i) => (
-          <div key={i} className={`hub-chat-bubble hub-chat-bubble--${m.role}`}>
-            {m.content}
+          <div key={i} ref={i === messages.length - 1 && !sending ? lastRef : null} className={`hub-chat-bubble hub-chat-bubble--${m.role}`}>
+            {m.role === 'assistant' ? (
+              <>
+                <Md text={m.content} />
+                <button type="button" className="hub-chat-copy" onClick={() => copy(i, m.content)}>{copied === i ? 'Copied' : 'Copy'}</button>
+              </>
+            ) : m.content}
           </div>
         ))}
-        {sending && <div className="hub-chat-bubble hub-chat-bubble--assistant hub-chat-bubble--typing">…</div>}
-        <div ref={endRef} />
+        {sending && (
+          <div ref={lastRef} className="hub-chat-bubble hub-chat-bubble--assistant hub-chat-bubble--typing" role="status" aria-label="Writing a reply"><i /><i /><i /></div>
+        )}
       </div>
 
-      {error && <div className="hub-error">{error}</div>}
+      {suggestions.length > 0 && (
+        <div className="ai-chips" style={{ marginTop: 10 }}>
+          {suggestions.map((s) => <button key={s} type="button" className="ai-chip" onClick={() => { setDraft(s); boxRef.current?.focus() }}>{s}</button>)}
+        </div>
+      )}
 
-      <AttachButton
-        label="Attach file"
-        note="adds its text to your message"
-        onText={(t) => setDraft((prev) => `${prev.trim() ? `${prev.trim()}\n\n` : ''}${t.slice(0, 3000)}${t.length > 3000 ? '\n…' : ''}`)}
-      />
+      {error && <div className="hub-error" role="alert">{error}</div>}
+
       <div className="hub-chat-input-row">
         <textarea
+          ref={boxRef}
           className="hub-textarea"
           placeholder="Type a message…"
+          aria-label="Your message"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={onKeyDown}
           rows={1}
         />
         <button className="hub-btn" onClick={send} disabled={sending || !draft.trim()}>Send</button>
+      </div>
+      <div className="ai-foot">
+        <AttachButton
+          label="Attach file"
+          note="adds its text to your message"
+          onText={(t) => setDraft((prev) => `${prev.trim() ? `${prev.trim()}\n\n` : ''}${t.slice(0, 7000)}${t.length > 7000 ? '\n…' : ''}`)}
+        />
+        <Cost>{costs.assistant} credits a message</Cost>
       </div>
     </div>
   )

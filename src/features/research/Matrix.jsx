@@ -4,6 +4,8 @@ import { blindSpots, dist, } from '../../lib/research/insights'
 import { findDuplicates, studyLabel, STYLES } from '../../lib/research/citations'
 import { checkRetractions } from '../../lib/research/scholar'
 import { askTutor } from '../../lib/aiConversation'
+import { usePricing } from '../../lib/pricing'
+import { markdownToText } from '../../lib/safeHtml'
 import { loadState, saveState, makeId } from '../../lib/localStore'
 import { initialCardState } from '../../lib/spacedRepetition'
 import { Bar, copy } from './ui'
@@ -16,6 +18,7 @@ export default function Matrix({ project: p, update, toast }) {
   const [open, setOpen] = useState(null)
   const [ai, setAi] = useState({ id: null, busy: false, text: '', err: null })
   const [newCol, setNewCol] = useState('')
+  const { costs } = usePricing()
   const rows = useMemo(() => p.papers.filter((x) => {
     const hay = [x.title, x.finding, x.method, x.country, x.design, studyLabel(x)].join(' ').toLowerCase()
     return (!f.text || hay.includes(f.text.toLowerCase())) && (!f.status || x.status === f.status) && (!f.region || x.region === f.region)
@@ -43,9 +46,10 @@ export default function Matrix({ project: p, update, toast }) {
     if (!p.policy.summarise && !window.confirm('Your course AI policy does not allow AI summarising. Continue anyway?')) return
     setAi({ id: r.id, busy: true, text: '', err: null })
     try {
-      const { qa } = await askTutor(`Explain this research paper simply for a first-year student, then say what it contributes: "${r.title}". ${r.abstract.slice(0, 900)}`)
+      const { lesson } = await askTutor(`Explain this research paper simply for a first-year student, then say what it contributes: "${r.title}"`, { context: `Abstract: ${r.abstract}` })
+      const text = [lesson.bigIdea, ...(lesson.sections || []).map((s) => `${s.heading}\n${s.body}`)].filter(Boolean).map((t) => markdownToText(t)).join('\n\n')
       update((x) => logAi(x, 'AI Tutor', `Explained “${r.title.slice(0, 50)}”`, 'requested'))
-      setAi({ id: r.id, busy: false, text: qa.map((x) => x.a).join('\n\n'), err: null })
+      setAi({ id: r.id, busy: false, text, err: null })
     } catch (e) { setAi({ id: r.id, busy: false, text: '', err: e.message }) }
   }
   const decide = (r, keep) => {
@@ -107,7 +111,7 @@ export default function Matrix({ project: p, update, toast }) {
           <p className="rs-quote">{r.abstract || 'No abstract stored.'}</p>
           <textarea className="hub-textarea" placeholder="Your notes on this paper…" value={r.notes} onChange={(e) => edit(r.id, { notes: e.target.value })} />
           <div className="rs-row">
-            <button className="hub-btn rs-btn-sm" disabled={ai.busy || !r.abstract} onClick={() => explain(r)}>{ai.busy && ai.id === r.id ? 'Thinking…' : '✨ Explain simply (uses credits)'}</button>
+            <button className="hub-btn rs-btn-sm" disabled={ai.busy || !r.abstract} onClick={() => explain(r)}>{ai.busy && ai.id === r.id ? 'Thinking…' : `✨ Explain simply (${costs.assistant} credits)`}</button>
             <button className="hub-btn hub-btn-ghost rs-btn-sm" onClick={async () => toast((await copy(STYLES.APA(r))) ? 'APA copied' : 'Copy failed')}>Copy APA</button>
             <button className="hub-btn hub-btn-danger rs-btn-sm" onClick={() => { update((x) => ({ ...x, papers: x.papers.filter((q) => q.id !== r.id), claims: x.claims.map((c) => ({ ...c, evidence: c.evidence.filter((e) => e.paperId !== r.id) })) })); setOpen(null) }}>Remove</button>
           </div>

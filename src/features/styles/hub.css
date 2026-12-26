@@ -485,6 +485,8 @@
 
 .hub-nav-tile--full {
   position: relative;
+  width: 100%; /* index.css makes buttons only as wide as their text, */
+  justify-content: flex-start; /* and centres what is inside */
   overflow: hidden;
   align-items: flex-start;
   text-align: left;
@@ -624,7 +626,16 @@
   background: var(--hub-surface-2);
   border: 1px solid var(--hub-border);
 }
-.hub-chat-bubble--typing { opacity: 0.6; }
+.hub-chat-bubble--assistant { max-width: 94%; }
+.hub-chat-bubble--assistant .ai-md { font-size: 14.5px; white-space: normal; }
+.hub-chat-copy { width: auto; min-height: 0; margin-top: 6px; padding: 2px 0; border: none; background: none; color: var(--hub-text-muted); font-size: 12px; cursor: pointer; }
+.hub-chat-copy:hover { color: var(--hub-text); }
+.hub-chat-bubble--typing { display: flex; gap: 5px; padding: 14px 16px; }
+.hub-chat-bubble--typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--hub-accent-2); animation: hub-typing 1.2s ease-in-out infinite; }
+.hub-chat-bubble--typing i:nth-child(2) { animation-delay: 0.15s; }
+.hub-chat-bubble--typing i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes hub-typing { 0%, 60%, 100% { opacity: 0.25; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .hub-chat-bubble--typing i { animation: none; opacity: 0.7; } }
 .hub-chat-input-row {
   display: flex;
   gap: 8px;

@@ -4,10 +4,13 @@ import {
   startVideoGeneration,
   pollVideoUntilDone,
   fetchGenerationHistory,
-  CREDITS_PER_IMAGE_GENERATION,
-  CREDITS_PER_VIDEO_GENERATION,
+  IMAGE_RATIOS,
+  IMAGE_STYLES,
+  VIDEO_RATIOS,
 } from '../lib/mediaGenerator'
+import { usePricing } from '../lib/pricing'
 import './styles/hub.css'
+import './styles/aiText.css'
 
 const TABS = [
   { key: 'image', label: 'Image' },
@@ -54,6 +57,30 @@ function CreditNotice({ cost }) {
     <div className="hub-badge-pill" style={{ marginBottom: 12 }}>
       ⚡ Costs {cost} credits
     </div>
+  )
+}
+
+/** A row of choices, one of which is on. */
+function Choice({ label, items, value, onChange, disabled }) {
+  return (
+    <div role="radiogroup" aria-label={label} style={{ marginTop: 12 }}>
+      <div style={{ fontSize: 12, color: 'var(--hub-text-muted)', marginBottom: 6 }}>{label}</div>
+      <div className="ai-chips">
+        {items.map((x) => (
+          <button key={x.key} type="button" role="radio" aria-checked={value === x.key} disabled={disabled} className={`ai-chip ${value === x.key ? 'is-on' : ''}`} onClick={() => onChange(x.key)}>{x.label}</button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** On by default: "draw a cell" becomes a proper brief, so the first try is usable. */
+function EnhanceToggle({ value, onChange, disabled }) {
+  return (
+    <label style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, fontSize: 13, cursor: 'pointer' }}>
+      <span className="hub-switch"><input type="checkbox" checked={value} disabled={disabled} onChange={(e) => onChange(e.target.checked)} /><span className="hub-switch-track" /></span>
+      <span>Improve my prompt first <span style={{ color: 'var(--hub-text-muted)' }}>(free)</span></span>
+    </label>
   )
 }
 
@@ -106,7 +133,12 @@ function ImagePanel({ initialPrompt = '' }) {
   const [status, setStatus] = useState('idle') // idle | loading | done
   const [error, setError] = useState(null)
   const [result, setResult] = useState(null) // generation object
+  const [promptUsed, setPromptUsed] = useState('')
+  const [style, setStyle] = useState('auto')
+  const [ratio, setRatio] = useState('1:1')
+  const [enhance, setEnhance] = useState(true)
   const [remainingCredits, setRemainingCredits] = useState(null)
+  const { costs } = usePricing()
   const controllerRef = useRef(null)
 
   useEffect(() => () => controllerRef.current?.abort(), [])
@@ -122,10 +154,12 @@ function ImagePanel({ initialPrompt = '' }) {
     controllerRef.current = new AbortController()
 
     try {
-      const { generation, remainingCredits: rc } = await generateImage(trimmed, {
+      const { generation, promptUsed: used, remainingCredits: rc } = await generateImage(trimmed, {
+        style, aspectRatio: ratio, enhance,
         signal: controllerRef.current.signal,
       })
       setResult(generation)
+      setPromptUsed(used && used.trim() !== trimmed ? used : '')
       setRemainingCredits(rc ?? null)
       setStatus('done')
     } catch (err) {
@@ -135,11 +169,11 @@ function ImagePanel({ initialPrompt = '' }) {
     }
   }
 
+  // Keeps the prompt and choices: the next image is usually a variation of this one.
   const startOver = () => {
     setStatus('idle')
     setResult(null)
     setError(null)
-    setPrompt('')
   }
 
   if (status === 'done' && result) {
@@ -153,6 +187,12 @@ function ImagePanel({ initialPrompt = '' }) {
           />
           <div style={{ padding: 14 }}>
             <div style={{ fontSize: 13, marginBottom: 8 }}>{result.prompt}</div>
+            {promptUsed && (
+              <details className="ai-qa" style={{ marginBottom: 8 }}>
+                <summary><span style={{ fontSize: 12, color: 'var(--hub-text-muted)' }}>See the improved prompt</span></summary>
+                <p style={{ fontSize: 12.5, lineHeight: 1.5, color: 'var(--hub-text-muted)' }}>{promptUsed}</p>
+              </details>
+            )}
             <div className="hub-row">
               <StatusBadge status={result.status} />
               <span style={{ fontSize: 11, color: 'var(--hub-text-muted)' }}>{formatDate(result.dateCreated)}</span>
@@ -172,7 +212,7 @@ function ImagePanel({ initialPrompt = '' }) {
             Download
           </a>
           <button className="hub-btn hub-btn-ghost" style={{ flex: 1 }} onClick={startOver}>
-            New image
+            Change it or make another
           </button>
         </div>
       </div>
@@ -181,16 +221,20 @@ function ImagePanel({ initialPrompt = '' }) {
 
   return (
     <div>
-      <CreditNotice cost={CREDITS_PER_IMAGE_GENERATION} />
+      <CreditNotice cost={costs.image} />
       <div className="hub-card">
         <textarea
           className="hub-textarea"
-          placeholder="Describe the image you want — e.g. 'a red panda studying at a library, watercolor style'"
+          placeholder="Describe the image you want — e.g. 'the parts of a plant cell' or 'a red panda studying at a library'"
+          aria-label="Describe the image you want"
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           disabled={status === 'loading'}
           rows={4}
         />
+        <Choice label="Style" items={IMAGE_STYLES} value={style} onChange={setStyle} disabled={status === 'loading'} />
+        <Choice label="Shape" items={IMAGE_RATIOS} value={ratio} onChange={setRatio} disabled={status === 'loading'} />
+        <EnhanceToggle value={enhance} onChange={setEnhance} disabled={status === 'loading'} />
         <ErrorBanner message={error} />
         <button
           className="hub-btn"
@@ -202,7 +246,7 @@ function ImagePanel({ initialPrompt = '' }) {
         </button>
       </div>
       {status === 'loading' && (
-        <div className="hub-empty">Rendering your image — this usually takes a few seconds.</div>
+        <div className="hub-empty" role="status">Making your image — this usually takes 10 to 40 seconds.</div>
       )}
     </div>
   )
@@ -217,10 +261,52 @@ function VideoPanel({ initialPrompt = '' }) {
   const [status, setStatus] = useState('idle') // idle | starting | processing | done
   const [error, setError] = useState(null)
   const [job, setJob] = useState(null) // generation object, updated as it polls
+  const [ratio, setRatio] = useState('16:9')
+  const [enhance, setEnhance] = useState(true)
   const [remainingCredits, setRemainingCredits] = useState(null)
+  const { costs } = usePricing()
   const controllerRef = useRef(null)
 
-  useEffect(() => () => controllerRef.current?.abort(), [])
+  // Watches a job until it is done. Used for a new one, and for one that was
+  // still being made when the student last left this page.
+  const watch = async (generation) => {
+    controllerRef.current = new AbortController()
+    setJob(generation)
+    setStatus('processing')
+    try {
+      const { generation: finalGen, remainingCredits: rc } = await pollVideoUntilDone(generation.id, {
+        signal: controllerRef.current.signal,
+        onTick: (g) => setJob(g),
+      })
+      setJob(finalGen)
+      setRemainingCredits(rc ?? null)
+      if (finalGen.status === 'FAILED') {
+        setError(finalGen.errorMessage || 'Video generation failed. No credits were deducted.')
+        setStatus('idle')
+      } else {
+        setStatus('done')
+      }
+    } catch (err) {
+      if (err.name === 'AbortError') return
+      setError(err.message || 'Lost track of the video. It may still finish: check History in a few minutes.')
+      setStatus('idle')
+    }
+  }
+
+  useEffect(() => {
+    let live = true
+    fetchGenerationHistory({ type: 'VIDEO', pageSize: 5 })
+      .then(({ items }) => {
+        const running = items.find((g) => g.status === 'PROCESSING')
+        if (live && running && !controllerRef.current) watch(running)
+      })
+      .catch(() => { /* nothing to pick up */ })
+    return () => {
+      live = false
+      controllerRef.current?.abort()
+      controllerRef.current = null
+    }
+  }, [])
 
   const generate = async () => {
     const trimmed = prompt.trim()
@@ -233,27 +319,12 @@ function VideoPanel({ initialPrompt = '' }) {
     controllerRef.current = new AbortController()
 
     try {
-      const { generation } = await startVideoGeneration(trimmed, { signal: controllerRef.current.signal })
-      setJob(generation)
-      setStatus('processing')
-
-      const { generation: finalGen, remainingCredits: rc } = await pollVideoUntilDone(generation.id, {
-        signal: controllerRef.current.signal,
-        onTick: (g) => setJob(g),
-      })
-
-      setJob(finalGen)
-      setRemainingCredits(rc ?? null)
-      if (finalGen.status === 'FAILED') {
-        setError(finalGen.errorMessage || 'Video generation failed. No credits were deducted.')
-        setStatus('idle')
-      } else {
-        setStatus('done')
-      }
+      const { generation } = await startVideoGeneration(trimmed, { aspectRatio: ratio, enhance, signal: controllerRef.current.signal })
+      await watch(generation)
     } catch (err) {
       if (err.name === 'AbortError') return
-      setError(err.message || 'Something went wrong generating the video.')
-      setStatus(job ? 'processing' : 'idle') // job may still finish server-side; don't lose it
+      setError(err.message || 'Something went wrong starting the video. No credits were deducted.')
+      setStatus('idle')
     }
   }
 
@@ -306,26 +377,29 @@ function VideoPanel({ initialPrompt = '' }) {
 
   return (
     <div>
-      <CreditNotice cost={CREDITS_PER_VIDEO_GENERATION} />
+      <CreditNotice cost={costs.video} />
       <div className="hub-card">
         <textarea
           className="hub-textarea"
-          placeholder="Describe the video you want — e.g. 'a neon hologram of a cat driving at top speed'"
+          placeholder="Describe the video you want — e.g. 'how blood flows through the heart'"
+          aria-label="Describe the video you want"
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           disabled={isBusy}
           rows={4}
         />
+        <Choice label="Shape" items={VIDEO_RATIOS} value={ratio} onChange={setRatio} disabled={isBusy} />
+        <EnhanceToggle value={enhance} onChange={setEnhance} disabled={isBusy} />
         <ErrorBanner message={error} />
         <button className="hub-btn" style={{ width: '100%', marginTop: 10 }} onClick={generate} disabled={isBusy}>
           {status === 'starting' ? 'Starting…' : status === 'processing' ? 'Generating…' : 'Generate video'}
         </button>
       </div>
       {isBusy && (
-        <div className="hub-empty">
+        <div className="hub-empty" role="status">
           {status === 'starting'
             ? 'Starting the job…'
-            : 'Your video is being generated — this can take a few minutes. Feel free to switch tabs; it keeps running.'}
+            : `Making your video${job?.prompt ? `: “${job.prompt.slice(0, 80)}”` : ''}. This can take a few minutes. You can leave; it keeps going, and picks up here when you come back.`}
         </div>
       )}
     </div>

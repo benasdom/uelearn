@@ -57,14 +57,18 @@ export default function Library({ onGenerateFromNote } = {}) {
           <button className="hub-btn" style={{ marginBottom: 14 }} onClick={addBookmark}>+ Add bookmark</button>
           {bookmarks.length === 0 && (
             <div className="hub-empty">
-              No bookmarks yet. Save a course code + reference here so you can find it again fast — search itself still happens on the main search page.
+              No bookmarks yet. Save a course code + reference here so you can find it again fast, or press Save on any Smart Search source.
             </div>
           )}
           {bookmarks.map((b) => (
             <div key={b.id} className="hub-list-item hub-row">
               <div>
                 <span className="hub-badge-pill">{b.course}</span>
-                <div style={{ marginTop: 6, fontSize: 13 }}>{b.label}</div>
+                <div style={{ marginTop: 6, fontSize: 13 }}>
+                  {/^https?:\/\//i.test(b.url || '')
+                    ? <a href={b.url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--hub-accent-2)', textDecoration: 'underline' }}>{b.label}</a>
+                    : b.label}
+                </div>
               </div>
               <button className="hub-btn hub-btn-danger" style={{ padding: '6px 10px' }} onClick={() => removeBookmark(b.id)}>✕</button>
             </div>

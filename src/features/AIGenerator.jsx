@@ -52,6 +52,22 @@ const MODE_META = {
   flashcards: { eyebrow: 'FLASHCARDS', title: 'Flashcard Maker', cta: 'Generate flashcards', instruction: 'Create flashcards only (a short front prompt and a concise back answer).', keep: (e) => e.kind === 'flashcard' },
 }
 
+// What this mode shows. The AI usually follows the instruction; when it doesn't,
+// the student has still paid, so turn what came back into something they can use
+// instead of telling them to try (and pay) again.
+function fitToMode(all, mode) {
+  const wanted = all.filter(MODE_META[mode]?.keep || MODE_META.all.keep)
+  if (mode === 'flashcards') {
+    const asCard = (e) => {
+      if (e.kind === 'flashcard') return e
+      const answer = e.kind === 'mcq' ? e.options[e.correct] : e.correctAnswer
+      return { _id: e._id, kind: 'flashcard', front: e.q, back: [answer, e.explanation].filter(Boolean).join('\n\n'), explanation: null }
+    }
+    return all.map(asCard)
+  }
+  return wanted.length ? wanted : all
+}
+
 // A backend exercise (or a saved mistake) plus the runtime answer state the
 // review screen needs.
 function toItem(e, extra = {}) {
@@ -223,15 +239,12 @@ export default function AIGenerator({ initialText = '', initialSourceLabel = '',
       const { exercises: all, remainingCredits: rc, partialErrors: errs } = await generateExercisesFromText(trimmed, {
         onProgress: (done, total) => setProgress({ done, total }),
         instruction: modeMeta.instruction || undefined,
+        title: `${mode === 'flashcards' ? 'Flashcards' : 'Quiz'}: ${(trackLabel || sourceLabel || trimmed).replace(/\s+/g, ' ').slice(0, 60)}`,
       })
-      const exercises = all.filter(modeMeta.keep)
+      const exercises = fitToMode(all, mode)
 
       if (exercises.length === 0) {
-        setError(
-          all.length > 0
-            ? `The AI returned ${all.length} item${all.length !== 1 ? 's' : ''}, but none were ${mode === 'flashcards' ? 'flashcards' : 'quiz questions'}. Try again or use a longer passage.`
-            : 'No questions came back for this text. Try pasting a longer or more detailed passage.'
-        )
+        setError('No questions came back for this text. Try pasting a longer or more detailed passage.')
         setStatus('idle')
         return
       }

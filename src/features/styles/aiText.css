@@ -1,0 +1,76 @@
+/* aiText.css — how AI answers read, everywhere they appear (search, tutor, chat,
+   summaries). index.css gives every element white text, weight 400 and 1px of
+   letter spacing, so each thing inside has to be told to follow its parent. */
+
+.ai-md, .ai-md * { font-family: 'DM Sans', system-ui, sans-serif; letter-spacing: normal; color: inherit; font-weight: inherit; }
+.ai-md { color: var(--hub-text); font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
+.ai-md > :first-child { margin-top: 0; }
+.ai-md > :last-child { margin-bottom: 0; }
+.ai-md p, .ai-md ul, .ai-md ol, .ai-md pre, .ai-md blockquote, .ai-md table { margin: 0 0 12px; }
+.ai-md h1, .ai-md h2, .ai-md h3, .ai-md h4, .ai-md h5, .ai-md h6 { margin: 18px 0 6px; font-size: 16px; line-height: 1.35; font-weight: 700; }
+.ai-md strong, .ai-md b, .ai-md th { font-weight: 700; }
+.ai-md em, .ai-md i { font-style: italic; }
+.ai-md ul, .ai-md ol { padding-left: 22px; }
+.ai-md ul > li { list-style: disc; }
+.ai-md ol > li { list-style: decimal; }
+.ai-md li { margin: 4px 0; padding-left: 2px; }
+.ai-md li::marker { color: var(--hub-accent-2); }
+.ai-md a { color: var(--hub-accent-2); text-decoration: underline; text-underline-offset: 2px; }
+.ai-md code { font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace; font-size: 0.9em; padding: 1px 5px; border-radius: 5px; background: var(--hub-surface-2); }
+.ai-md pre { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--hub-border); background: var(--hub-surface-2); overflow-x: auto; }
+.ai-md pre code { padding: 0; background: none; }
+.ai-md blockquote { padding: 2px 0 2px 14px; border-left: 3px solid var(--hub-border); color: var(--hub-text-muted); }
+.ai-md table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 14px; }
+.ai-md th, .ai-md td { padding: 7px 11px; border: 1px solid var(--hub-border); text-align: left; vertical-align: top; }
+.ai-md th { background: var(--hub-surface-2); }
+.ai-md .ai-sym { font-family: 'Cambria Math', 'STIX Two Math', Cambria, 'Times New Roman', serif; font-size: 1.08em; font-style: italic; }
+.ai-md hr { margin: 16px 0; border: none; border-top: 1px solid var(--hub-border); }
+
+/* Numbered source markers: [1] in an answer. */
+.ai-cite {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: auto; min-width: 18px; min-height: 0; height: 18px; margin: 0 2px; padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--hub-accent-2) 45%, transparent); border-radius: 6px;
+  background: color-mix(in srgb, var(--hub-accent-2) 14%, transparent);
+  color: var(--hub-accent-2) !important;
+  font: 600 11px/1 'DM Sans', system-ui, sans-serif !important; letter-spacing: 0; vertical-align: 1px; cursor: pointer;
+}
+.ai-cite:hover { background: var(--hub-accent-2); color: #06141a !important; }
+.ai-cite:focus-visible { outline: 2px solid var(--hub-accent-2); outline-offset: 2px; }
+
+/* Questions that open to show the answer */
+.ai-qa { border-top: 1px solid var(--hub-border); }
+.ai-qa:first-of-type { border-top: none; }
+.ai-qa summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; cursor: pointer; list-style: none; }
+.ai-qa summary::-webkit-details-marker { display: none; }
+.ai-qa summary::after { content: ''; flex: none; width: 8px; height: 8px; margin-right: 4px; border: solid var(--hub-text-muted); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform 0.2s ease; }
+.ai-qa[open] summary::after { transform: rotate(-135deg); }
+.ai-qa summary:focus-visible { outline: 2px solid var(--hub-accent-2); outline-offset: 2px; border-radius: 6px; }
+.ai-qa summary .ai-md { flex: 1; font-weight: 500; }
+.ai-qa summary em { font: 400 13px 'DM Sans', system-ui, sans-serif; letter-spacing: 0; color: var(--hub-accent-2); white-space: nowrap; }
+.ai-qa[open] summary em { visibility: hidden; }
+.ai-qa > .ai-md { padding: 0 0 14px; font-size: 14.5px; color: var(--hub-text-muted); }
+.ai-qa > a { display: inline-block; margin-bottom: 14px; font: 400 13px 'DM Sans', system-ui, sans-serif; letter-spacing: 0; color: var(--hub-accent-2); }
+
+.ai-cost { display: inline-flex; align-items: center; gap: 4px; font: 500 12px 'DM Sans', system-ui, sans-serif; letter-spacing: 0; color: #fcd34d; }
+.ai-cost svg { color: inherit; }
+
+/* Lesson, summary and podcast layout */
+.ai-out { display: grid; gap: 12px; }
+.ai-out .hub-card { margin: 0; }
+.ai-out__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.ai-out h3 { font-size: 21px; font-weight: 700; line-height: 1.25; }
+.ai-out h4 { margin-bottom: 6px; font: 700 15px 'DM Sans', system-ui, sans-serif; letter-spacing: 0; color: var(--hub-text); }
+.ai-out .is-key { border-color: color-mix(in srgb, var(--hub-accent) 45%, var(--hub-border)); background: color-mix(in srgb, var(--hub-accent) 9%, var(--hub-surface-1)); }
+.ai-out .is-warn { border-color: rgba(253, 186, 116, 0.3); }
+.ai-out ol.ai-list, .ai-out ul.ai-list { display: grid; gap: 6px; padding-left: 20px; }
+.ai-out ol.ai-list > li { list-style: decimal; }
+.ai-out ul.ai-list > li { list-style: disc; }
+.ai-out .ai-list > li::marker { color: var(--hub-accent-2); font-family: 'DM Sans', system-ui, sans-serif; }
+.ai-terms { display: grid; gap: 10px; }
+.ai-terms dt { font: 700 14px 'DM Sans', system-ui, sans-serif; letter-spacing: 0; color: var(--hub-accent-2); }
+.ai-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.ai-chip { width: auto; min-height: 34px; padding: 6px 13px; border: 1px solid var(--hub-border); border-radius: 999px; background: var(--hub-surface-2); color: var(--hub-text); font: 500 13px 'DM Sans', system-ui, sans-serif; letter-spacing: 0; text-align: left; cursor: pointer; }
+.ai-chip:hover { border-color: rgba(103, 232, 249, 0.55); }
+.ai-chip.is-on { border-color: var(--hub-accent); background: color-mix(in srgb, var(--hub-accent) 30%, var(--hub-surface-2)); }
+.ai-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }

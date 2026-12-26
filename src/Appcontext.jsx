@@ -8,6 +8,7 @@ import SuspendedNotice from './SuspendedNotice';
 import {
   getCachedFolders, localMatch, fetchFolders, prefetchCourseSearches,
 } from './lib/searchCache';
+import { onCredits } from './lib/creditsBus';
 
 // Minimum characters typed before firing a folder search — avoids a
 // near-unfiltered (and near-useless) result set on the first keystroke.
@@ -158,7 +159,7 @@ const ANIMATED_ICON_STYLES = `
 // Default empty-state hint. Kept as a constant so it can be restored after a
 // failed request — otherwise the "check your connection" message sticks
 // around even after later searches succeed.
-const SEARCH_HINT = (
+export const SEARCH_HINT = (
   <>
     Type the course c<AnimatedO />de in the search bar above <AnimatedUpArrow />
   </>
@@ -205,7 +206,7 @@ export function AppProvider({ children }) {
   const [username,     setusername]     = useState("");
   const [maxscore,     setmaxscore]     = useState(0);
   const [courseName,   setcourseName]   = useState("");
-  const [selectedVal,  setselectedVal]  = useState("");
+  const [selectedVal,  setselectedVal]  = useState("auto"); // the server's pick, until the student chooses a model
   const [find,         setfind]         = useState("");
 
   const bar = useRef(null);
@@ -242,6 +243,12 @@ export function AppProvider({ children }) {
     if (PUBLIC_ROUTES.includes(location.pathname)) return;
     if (readStoredUser()) prefetchCourseSearches();
   }, [location.pathname]);
+
+  // ── every AI feature announces the balance it left behind ──
+  useEffect(() => onCredits((balance) => {
+    setcredits(balance);
+    writeStoredUser({ credits: balance });
+  }), []);
 
   // ── cross-tab credit sync (e.g. from the Payment page) ──
   useEffect(() => {

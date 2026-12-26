@@ -1,3 +1,4 @@
+import { Suspense, lazy } from "react"
 import { InfoCircleOutlined } from "@ant-design/icons"
 import Dashboard from "./Dashboard"
 import Earn from "./Earn"
@@ -11,10 +12,14 @@ import Hub from "../features/Hub"
 import SolutionsList from "./SolutionsList"
 import { logout } from "./authfetch"
 
+// Loaded the first time it's opened, so it doesn't slow down the first page.
+const SmartSearch = lazy(() => import("../features/SmartSearch"))
+
 // Keyed by name (not array position) so re-ordering the sidebar in
 // Searchlist.jsx — or adding a new view like "solutions" — can never
 // silently point at the wrong panel.
 const VIEW_COMPONENTS = {
+  search: SmartSearch,
   hub: Hub,
   solutions: SolutionsList,
   general: Dashboard,
@@ -40,11 +45,15 @@ export default function Overview({ currentView, setcurrentView }) {
   return (
     <div className="profile">
       <div className="wrap">
-        {ViewComponent ? <ViewComponent onNavigate={setcurrentView} /> : <MissingComp />}
+        <Suspense fallback={null}>
+          {ViewComponent ? <ViewComponent onNavigate={setcurrentView} /> : <MissingComp />}
+        </Suspense>
       </div>
       <div className="onmenu">
         <div onClick={logoutUser} className="in">
           <div className="insp"><div className="prem4"></div><span className="fnav"><i className="fa fa-power-off fa-dark"></i></span>Logout</div></div>
+        <div onClick={() => { setcurrentView("search") }} className="in">
+          <div className="insp"><div className="prem4"></div><span className="fnav"><i className='fa fa-search fa-dark'></i></span>Smart Search</div></div>
         <div onClick={() => { setcurrentView("hub") }} className="in">
           <div className="insp"><div className="prem4"></div><span className="fnav"><i className='fa fa-graduation-cap fa-dark'></i></span>Learning Hub</div></div>
         <div onClick={() => { setcurrentView("solutions") }} className="in">

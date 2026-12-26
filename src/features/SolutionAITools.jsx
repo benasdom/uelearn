@@ -17,7 +17,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import {
   ListChecks, Layers, GraduationCap, Mic, MessagesSquare,
-  Clapperboard, Library, Timer, ArrowLeft, AlertTriangle, Gamepad2, Headphones, FlaskConical,
+  Clapperboard, Library, Timer, ArrowLeft, AlertTriangle, Gamepad2, Headphones, FlaskConical, NotebookText, Telescope,
 } from 'lucide-react'
 
 import { courseSourceKey } from '../lib/mistakeBank'
@@ -36,13 +36,17 @@ const MockTest      = lazy(() => import('./MockTest'))
 const McqGame       = lazy(() => import('./McqGame'))
 const ReadAloud     = lazy(() => import('./ReadAloud'))
 const ResearchStudio = lazy(() => import('./ResearchStudio'))
+const SummaryStudio  = lazy(() => import('./SummaryStudio'))
+const SmartSearch    = lazy(() => import('./SmartSearch'))
 
 // ─── Tool registry ────────────────────────────────────────────────────────────
 // `group` splits the strip into "create with AI" and "study what you made".
 export const AI_TOOLS = [
+  { key: 'search',     group: 'create', label: 'Smart Search', Icon: Telescope,    blurb: 'The best sources, videos and matching past papers for this paper.' },
   { key: 'quiz',       group: 'create', label: 'Quiz',        Icon: ListChecks,    blurb: 'Multiple-choice and fill-in questions from this solution.' },
   { key: 'flashcards', group: 'create', label: 'Flashcards',  Icon: Layers,        blurb: 'Turn this solution into front/back study cards.' },
   { key: 'tutor',      group: 'create', label: 'Tutor',       Icon: GraduationCap, blurb: 'Get a simple explanation plus check-yourself questions.' },
+  { key: 'summary',    group: 'create', label: 'Revision notes', Icon: NotebookText, blurb: 'Key points, terms and likely exam questions from this solution.' },
   { key: 'podcast',    group: 'create', label: 'Podcast',     Icon: Mic,           blurb: 'A two-host conversation about this topic you can listen to.' },
   { key: 'chat',       group: 'create', label: 'Chat',        Icon: MessagesSquare, blurb: 'Ask follow-up questions about this solution.' },
   { key: 'media',      group: 'create', label: 'Image & Video', Icon: Clapperboard, blurb: 'Generate an image or a short video. Uses credits.' },
@@ -56,12 +60,12 @@ export const AI_TOOLS = [
 const TOOL_BY_KEY = Object.fromEntries(AI_TOOLS.map((t) => [t.key, t]))
 const STUDY_TOOLS = new Set(['decks', 'tests'])
 
-// The AI backend chunks text at ~1500 chars and bills per chunk, so the
-// prefills below are capped to keep a single click from fanning out into
-// many paid requests. Students can always paste or upload more themselves.
+// Quizzes are made from ~1500 characters at a time and billed per piece, so the
+// prefill is capped to keep a single click from fanning out into many paid
+// requests. Students can always paste or upload more themselves. The other
+// tools count any length as one request and get the whole solution.
 const QUIZ_SEED_CAP = 4500
-const TUTOR_SEED_CAP = 1100
-const PODCAST_SEED_CAP = 1000
+const SUMMARY_SEED_CAP = 24_000
 
 /**
  * Turns the rendered solution (HTML from marked) into clean plain text
@@ -144,9 +148,10 @@ export default function SolutionAIPanel({ activeTool, onSelectTool, onClose, sou
       quizLabel: course
         ? `${course}${truncated ? ` (first ${QUIZ_SEED_CAP.toLocaleString()} characters)` : ''}`
         : '',
-      tutorText: text ? `${course ? `“${course}” — ` : ''}${text.slice(0, TUTOR_SEED_CAP)}` : '',
-      podcastTopic: text ? `${course ? `${course}: ` : ''}${text.slice(0, PODCAST_SEED_CAP)}` : '',
-      chatContext: `${course ? `${course}. ` : ''}${text}`,
+      tutorText: text ? `Teach me what I need to know to answer the questions in ${course ? `“${course}”` : 'this paper'}` : '',
+      podcastTopic: text ? `The main ideas behind the questions in ${course ? `“${course}”` : 'this paper'}` : '',
+      summaryText: text.slice(0, SUMMARY_SEED_CAP),
+      material: `${course ? `${course}. ` : ''}${text}`,
       readText: text,
       mediaPrompt: course ? `Educational illustration for the topic: ${course}` : '',
     }
@@ -174,11 +179,15 @@ export default function SolutionAIPanel({ activeTool, onSelectTool, onClose, sou
       case 'flashcards':
         return <AIGenerator mode="flashcards" embedded initialText={seeds.quizText} initialSourceLabel={seeds.quizLabel} onNavigate={goTo} />
       case 'tutor':
-        return <AITutor initialText={seeds.tutorText} persistKey={convKey} />
+        return <AITutor initialText={seeds.tutorText} context={seeds.material} persistKey={convKey} />
+      case 'summary':
+        return <SummaryStudio initialText={seeds.summaryText} persistKey={convKey} />
+      case 'search':
+        return <SmartSearch embedded context={seeds.material.slice(0, 2000)} courseName={courseName} />
       case 'podcast':
-        return <PodcastStudio initialTopic={seeds.podcastTopic} />
+        return <PodcastStudio initialTopic={seeds.podcastTopic} context={seeds.material} persistKey={convKey} />
       case 'chat':
-        return <ChatInterface context={seeds.chatContext} saveTitle={`Chat: ${(courseName || 'solution').slice(0, 60)}`} persistKey={convKey} />
+        return <ChatInterface context={seeds.material} saveTitle={`Chat: ${(courseName || 'solution').slice(0, 60)}`} persistKey={convKey} />
       case 'media':
         return <MediaStudio compact initialPrompt={seeds.mediaPrompt} />
       case 'games':
@@ -201,7 +210,7 @@ export default function SolutionAIPanel({ activeTool, onSelectTool, onClose, sou
 
   const [textPrefs] = useTextPrefs()
   const meta = activeTool ? TOOL_BY_KEY[activeTool] : null
-  const needsText = activeTool && ['quiz', 'flashcards', 'tutor', 'podcast'].includes(activeTool)
+  const needsText = activeTool && ['quiz', 'flashcards', 'tutor', 'summary', 'podcast'].includes(activeTool)
 
   return (
     <div className="sf-ai" hidden={!activeTool} data-st-scope="" style={prefsStyle(textPrefs)} {...prefsAttrs(textPrefs)}>

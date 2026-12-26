@@ -112,3 +112,53 @@ Whether you're a PhD candidate preparing for your comprehensive exams, a univers
 
 **Contact Information**  
 For inquiries, support, or partnership opportunities, please reach out through our website at [https://unityelites.com/contact](https://unityelites.com/contact).
+
+---
+
+## For developers
+
+```bash
+npm install
+npm run dev      # local
+npm run build    # production files in dist/
+```
+
+| Setting (`.env.development`, `.env.production`) | |
+|---|---|
+| `VITE_BACKEND_API_ENDPOINT` | The Django backend |
+| `VITE_AI_API_BASE_URL` | The AI service, used only to list models and download papers |
+| `VITE_GOOGLE_CLIENT_ID` | Google sign-in |
+
+**Smart Search** (live web + AI + past papers in one request) has its own guide:
+[SMART_SEARCH_README.md](./SMART_SEARCH_README.md).
+
+### Other endpoints added at the same time
+
+All under `{VITE_BACKEND_API_ENDPOINT}/api/v1`. The backend's README has the details.
+
+| Endpoint | For | Used by |
+|---|---|---|
+| `GET /pricing` | Every price and top-up rule. Don't type prices into screens; use `usePricing()`. | `src/lib/pricing.js` |
+| `POST /user/credits/checkout` | Pay for a pack, **any amount** (`amountGhs`) or a number of `credits` | `src/lib/payments.js` |
+| `PUT /user/credits` | Turn a finished payment into credits. Wait and retry on `PAYMENT_PENDING`. | `src/lib/payments.js` |
+| `GET /user/credits/purchases?status=PENDING` | Payments that were started but not claimed | `src/menu/Payment.jsx` |
+| `POST /ai/assist` | Tutor, chat, podcast script, revision notes. One price for any length. | `src/lib/aiConversation.js` |
+| `POST /ai/image/generate`, `POST /ai/video/generate` | Now also take `style`, `aspectRatio` and `enhance` | `src/lib/mediaGenerator.js` |
+
+### Links into the app
+
+| Link | Opens |
+|---|---|
+| `/dashboard/search?q=osmosis&focus=explain` | Smart Search, filled in but not run |
+| `/dashboard/search?id=35` | A saved search |
+| `/payment?amount=120` or `/payment?credits=1000` | Payment, with the amount filled in |
+
+### Things to know
+
+- Show AI text only through `renderMarkdown()` in `src/lib/safeHtml.js` (or the
+  `Md` component). It removes scripts and other unsafe HTML.
+- The promo countdown on the payment page shows only while `PROMO_ENDS` in
+  `src/menu/Payment.jsx` is in the future. The last date has passed, so set a new
+  one to bring it back.
+- Smart Search sends the student's search text to SerpAPI and Google. Mention this
+  in the privacy policy (`/policy_and_terms`).

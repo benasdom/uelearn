@@ -7,9 +7,9 @@ import {
   MoneyCollectOutlined, AppstoreOutlined, GoldFilled, DollarOutlined,
   SolutionOutlined, ScheduleOutlined, LogoutOutlined, TeamOutlined,MenuFoldOutlined,MenuUnfoldOutlined,
   TrophyOutlined, CloseCircleFilled, DisconnectOutlined,
-  SoundOutlined, AimOutlined, SearchOutlined, EyeOutlined,
+  SoundOutlined, AimOutlined, SearchOutlined, EyeOutlined, GlobalOutlined,
 } from '@ant-design/icons'
-import { Link, Navigate, useParams, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useParams, useNavigate } from 'react-router-dom'
 import mainlogo from '/imgs/titled.png'
 import racoon from '/imgs/racoon_job.jpg'
 import Overview from './menu/Overview'
@@ -18,7 +18,7 @@ import { ResultSkeletons } from './Skeletons'
 import { clearSearchCache } from './lib/searchCache'
 import ModelComponent from './ModelComponent'
 import { domain, fetchWithAuth, logout, LocalApiPath } from './menu/authfetch'
-import { useAppContext } from './Appcontext'
+import { SEARCH_HINT, useAppContext } from './Appcontext'
 import {
   cacheSolution, getCachedSolution, getAllCachedSolutions, getLastSolution,
   getLastStudioFile, setLastStudioFile,
@@ -98,6 +98,15 @@ const GoldCashStack = ({ size = 16 }) => (
     <rect x="5" y="6" width="14" height="5" rx="1" />
     <circle cx="12" cy="8.5" r="1.4" />
   </svg>
+);
+
+// Course search only knows past papers. This hands the same words to Smart
+// Search, which also covers the web, scholarly papers, videos and books.
+const SmartSearchCta = ({ term, onOpen }) => (
+  <button type="button" className="ssearch-cta" onClick={onOpen}>
+    <GlobalOutlined />
+    <span>{term ? <>Search the web, papers and videos for <strong>{term}</strong></> : "Or ask Smart Search anything"}</span>
+  </button>
 );
 
 // ─── Toaster ─────────────────────────────────────────────────────────────────
@@ -199,6 +208,7 @@ const SearchList = () => {
   // reopens the same solution instead of dropping back to the list.
   const { view, filename } = useParams();
   const navigate = useNavigate();
+  const { state: linked } = useLocation();
   const currentView = view ?? "";
   const setcurrentView = (v) => navigate(`/dashboard/${v}`);
   const [spin,         setspin]         = useState(false)
@@ -267,6 +277,17 @@ const SearchList = () => {
     setFolderPapers([]);
     setPapersError("");
   }, [find]);
+
+  // Smart Search links straight into a course's papers. This goes through the
+  // same list (and model picker) as a normal search, so nothing is solved, or
+  // paid for, until the student picks a paper.
+  useEffect(() => {
+    if (!linked?.openFolder?.folderPath) return;
+    setmenuOpen(false);
+    openFolderContents(linked.openFolder);
+    navigate(".", { replace: true, state: null }); // once only: not again on refresh
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linked]);
 
   const logoutUser = () => {
     if (confirm("Confirm to Leave")) {
@@ -412,7 +433,10 @@ const SearchList = () => {
   // /api/v1/papers/folders) — `payload` already IS this search's results,
   // scoped and capped by the backend. No client-side filtering/sorting
   // needed here anymore.
-  const showEmptyState = find.trim() === "" || payload.length === 0;
+  const term = find.trim();
+  const showEmptyState = term === "" || payload.length === 0;
+  const noMatch = term.length > 1 && !refreshing && payload.length === 0 && NetworkError === SEARCH_HINT;
+  const askSmartSearch = () => { navigate(`/dashboard/search${term ? `?q=${encodeURIComponent(term)}` : ""}`); setmenuOpen(true); };
 
   if (isStudioHome && studioTarget) {
     return <Navigate to={`/dashboard/solution/${studioTarget}`} replace state={{ studio: true }} />;
@@ -516,6 +540,7 @@ const SearchList = () => {
 
                 <div className="mymenu">
                   {[
+                    { view: "search",      icon: <GlobalOutlined className="micon" />,      label: "Smart Search", badge: <GoldStar size={14} /> },
                     // Learning Hub leads the menu — it's the most-used surface now.
                     { view: "hub",         icon: <TrophyOutlined className="micon" />,      label: "Learning Hub", badge: <AimOutlined /> },
                     { view: "solutions",   icon: <SolutionOutlined className="micon" />,    label: "Solutions" },
@@ -635,7 +660,8 @@ const SearchList = () => {
                     )}
                   </>
                 ) : !showEmptyState && payload.length > 0 ? (
-                  payload.map((folder, b) => (
+                  <>
+                  {payload.map((folder, b) => (
                     <div
                       className="filtered"
                       key={folder.folderPath ?? b}
@@ -662,7 +688,9 @@ const SearchList = () => {
                         <span className="prema" />
                       </div>
                     </div>
-                  ))
+                  ))}
+                  <SmartSearchCta term={term} onOpen={askSmartSearch} />
+                  </>
                 ) : refreshing && find.trim() !== "" ? (
                   /* ── searching: skeleton rows instead of a spinner ── */
                   <ResultSkeletons count={6} label="Searching" />
@@ -683,9 +711,10 @@ const SearchList = () => {
                         <div className="fnav2" style={{ padding:5 }}>
                         </div>
                         <span className="nerror">
-                          {NetworkError}
+                          {noMatch ? <>No past papers match “{term}”</> : NetworkError}
                         </span>
                       </div>
+                      <SmartSearchCta term={noMatch ? term : ""} onOpen={askSmartSearch} />
                     </div>
                   </div>
                 )}

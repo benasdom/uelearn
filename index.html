@@ -28,9 +28,9 @@
         var redirectPath = urlParams.get('redirect');
         
         if (redirectPath) {
-          // Clean up the URL by removing the redirect parameter
-          var newUrl = decodeURIComponent(redirectPath);
-          window.history.replaceState(null, '', newUrl);
+          // Clean up the URL by removing the redirect parameter.
+          // get() has already decoded it once; doing it again would turn "C%2B%2B" into "C  ".
+          window.history.replaceState(null, '', redirectPath);
         }
       })();
     </script>

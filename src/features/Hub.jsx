@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   Sparkles, Clapperboard, Layers, Timer, Bookmark, CalendarDays,
-  MessagesSquare, Flame, X, FlaskConical, Headphones, Gamepad2,
+  MessagesSquare, Flame, X, FlaskConical, Headphones, Gamepad2, Telescope,
 } from 'lucide-react'
 import { getFromLocalStorage } from '../menu/fromlocal'
 import { getActivity } from '../lib/activity'
@@ -23,6 +24,7 @@ import TextSettings from './TextSettings'
 import './styles/hub.css'
 
 const TILES = [
+  { key: 'search',       Icon: Telescope,        label: 'Smart Search',     desc: 'Answers, sources & past papers' },
   { key: 'ai-generator', Icon: Sparkles,        label: 'Generator Studio', desc: 'Quizzes, tutor, podcast, chat & video' },
   { key: 'media-studio', Icon: Clapperboard,     label: 'AI Studio',        desc: 'Image & video generation' },
   { key: 'read-aloud',   Icon: Headphones,        label: 'Read Aloud',       desc: 'Speed-read notes, one word at a time' },
@@ -86,7 +88,18 @@ export default function Hub({ onNavigate }) {
   const [view, setView] = useState(null)
   const [streakInfo, setStreakInfo] = useState({ highestStreakScore: 0 })
   const [activity, setActivity] = useState({ cardsReviewed: 0, mockTestsTaken: 0, generations: 0, researchActions: 0 })
-  const [genSeed, setGenSeed] = useState(null) // { text, label } prefill when jumping in from a note
+  const [genSeed, setGenSeed] = useState(null) // { text, label, tab } prefill when jumping in from a note
+  const { state: linked } = useLocation()
+  const navigate = useNavigate()
+
+  // Other screens can open a tool directly, already filled in:
+  //   navigate('/dashboard/hub', { state: { tool: 'ai-generator', seed: { text, label, tab } } })
+  useEffect(() => {
+    if (!linked?.tool) return
+    setGenSeed(linked.seed || null)
+    setView(linked.tool)
+    navigate('.', { replace: true, state: null }) // once only: not again on refresh
+  }, [linked, navigate])
 
   useEffect(() => {
     setStreakInfo(getFromLocalStorage('userInfo', {}))
@@ -104,6 +117,7 @@ export default function Hub({ onNavigate }) {
         <GeneratorStudio
           initialText={genSeed?.text || ''}
           initialSourceLabel={genSeed?.label || ''}
+          initialTab={genSeed?.tab}
           onNavigate={(target) => { setGenSeed(null); setView(target) }}
         />
       </BackWrap>
@@ -175,7 +189,7 @@ export default function Hub({ onNavigate }) {
       <p className="hub-eyebrow hub-section-label">EXPLORE</p>
       <div className="hub-nav-grid hub-nav-grid--full">
         {TILES.map(({ key, Icon, label, desc }) => (
-          <button key={key} className="hub-nav-tile hub-nav-tile--full" onClick={() => setView(key)}>
+          <button key={key} className="hub-nav-tile hub-nav-tile--full" onClick={() => (key === 'search' ? onNavigate?.('search') : setView(key))}>
             <span className="hub-nav-tile-icon hub-nav-tile-icon--full">
               <Icon size={22} strokeWidth={1.7} />
             </span>

@@ -19,6 +19,8 @@ export async function saveGenerationToSolutions({ courseName, solution, modelNam
 
   return fetchWithAuth(SOLUTIONS_ENDPOINT, {
     method: 'POST',
+    // Without this the browser labels the body text/plain and the server refuses it.
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       courseName: trimmedTitle,
       solution: trimmedSolution,

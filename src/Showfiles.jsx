@@ -122,6 +122,17 @@ const SparkIcon = ({ size = 14 }) => (
   </svg>
 )
 
+// ─── Smart Search results saved among the solutions ──────────────────────────
+// The backend files them all under one course name (so searches stay private)
+// and marks the text, so take the title from inside and open the real screen.
+
+const isSmartSearch = (x) => (x?.solution || '').startsWith('<!--uelearn:smart-search')
+const savedTitle = (x) => {
+  if (!isSmartSearch(x)) return x.course || 'Untitled'
+  const heading = /<h3[^>]*>([\s\S]*?)<\/h3>/i.exec(x.solution)?.[1] || ''
+  return new DOMParser().parseFromString(heading, 'text/html').body.textContent.trim() || 'Smart Search'
+}
+
 // ─── Toast ────────────────────────────────────────────────────────────────────
 
 const Toast = ({ message, type = 'error', onDismiss }) => {
@@ -872,13 +883,13 @@ const Showfiles = ({
                           {founditems.solutions.map((x, y) => (
                             <div
                               className={`sf-list-item ${savedquery?.id != null && savedquery.id === x.id ? 'sf-list-item--active' : ''}`}
-                              onClick={() => { setSavedquery(x); setRawView(true) }}
+                              onClick={() => { if (isSmartSearch(x)) navigate(`/dashboard/search?id=${x.id}`); else { setSavedquery(x); setRawView(true) } }}
                               key={x.id ?? y}
                             >
-                              <span className="sf-list-item__initial">{(x.course||'?')[0].toUpperCase()}</span>
+                              <span className="sf-list-item__initial">{savedTitle(x)[0].toUpperCase()}</span>
                               <div className="sf-list-item__info">
-                                <span className="sf-list-item__label">{x.course}</span>
-                                <span className="sf-list-item__meta">Saved query</span>
+                                <span className="sf-list-item__label">{savedTitle(x)}</span>
+                                <span className="sf-list-item__meta">{isSmartSearch(x) ? 'Smart Search' : 'Saved query'}</span>
                               </div>
                               <i className="fa fa-chevron-right sf-list-item__arrow" />
                             </div>
@@ -1002,8 +1013,7 @@ const Showfiles = ({
                     <span className="sf-aistrip__label"><SparkIcon size={12} /> AI Studio</span>
                     <div className="sf-aistrip__scroll">
                       
-                      {AI_TOOLS.filter((a)=>!/flashcard/gim.test(a.label)).map((t, i) => ( 
-                        // flashcards is removed because the format from the backend is not compatible with flashcards yet
+                      {AI_TOOLS.map((t, i) => (
                         <React.Fragment key={t.key}>
                           {i > 0 && AI_TOOLS[i - 1].group !== t.group && <span className="sf-aistrip__sep" aria-hidden="true" />}
                           <button

@@ -43,7 +43,7 @@ const Leaderboard = () => {
   }
   const accessToken = storeddata?.accessToken
   const refreshToken = storeddata?.refreshToken
-  const url = domain + '/api/v1/leaderboard'
+  const url = domain + '/api/v1/leaderboard/'
   const options = { headers: { Authorization: `Bearer ${accessToken}` } }
 
   useEffect(() => {

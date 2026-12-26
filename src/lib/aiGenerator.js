@@ -8,7 +8,9 @@ import { domain, refreshTokens, getUserState, AuthError, shouldRefreshAfter401, 
 import { emitCredits } from './creditsBus'
 
 const QUERIES_ENDPOINT = `${domain}/api/v1/solutions/extension`
-const DEFAULT_MODEL = 'deepseek-chat'
+// The server picks the best model that is up. A fixed name breaks the day its
+// provider retires it, which is what happened to 'deepseek-chat' in July 2026.
+const DEFAULT_MODEL = 'auto'
 
 const CHUNK_SIZE = 1500
 const CHUNK_OVERLAP = 100
@@ -88,7 +90,7 @@ async function readBody(response) {
 // helper always calls response.json() on the body, which breaks on this
 // endpoint's SSE-or-plain-text responses. This mirrors fetchWithAuth's
 // auth/refresh behavior but reads the body with readBody() above instead.
-async function requestExercises(text, signal, _retryCount = 0) {
+async function requestExercises(text, signal, courseName, _retryCount = 0) {
   const stored = getUserState()
   if (!stored?.accessToken) {
     throw new AuthError('No access token found — please sign in.')
@@ -104,13 +106,14 @@ async function requestExercises(text, signal, _retryCount = 0) {
     body: JSON.stringify({
       content: text,
       selectedVal: DEFAULT_MODEL,
+      courseName: courseName || undefined, // names the copy kept under Saved solutions
     }),
   })
 
   // Refresh only when the token itself is bad (401 INVALID_TOKEN), once.
   if (_retryCount === 0 && (await shouldRefreshAfter401(response))) {
     await refreshTokens()
-    return requestExercises(text, signal, 1)
+    return requestExercises(text, signal, courseName, 1)
   }
 
   if (!response.ok) {
@@ -157,7 +160,7 @@ async function requestExercises(text, signal, _retryCount = 0) {
 /**
  * Generates exercises from arbitrary text, chunking long input as needed.
  * @param {string} fullText
- * @param {{ onProgress?: (done: number, total: number) => void, instruction?: string, signal?: AbortSignal }} [opts]
+ * @param {{ onProgress?: (done: number, total: number) => void, instruction?: string, signal?: AbortSignal, title?: string }} [opts]
  *   `instruction` is an optional plain-language steer prepended to every chunk
  *   (e.g. "Prefer flashcards"). The backend still decides the exercise mix.
  *   `signal` lets the caller cancel: the in-flight request is aborted, no
@@ -183,7 +186,7 @@ export async function generateExercisesFromText(fullText, opts = {}) {
     if (signal.aborted) break // cancelled between chunks — don't send the next one
     try {
       const payload = opts.instruction ? `${opts.instruction}\n\n${list[i]}` : list[i]
-      const { exercises, remainingCredits: rc } = await requestExercises(payload, signal)
+      const { exercises, remainingCredits: rc } = await requestExercises(payload, signal, opts.title)
       exercises.forEach((raw) => {
         const normalized = normalizeExercise(raw)
         if (normalized) allExercises.push(normalized)

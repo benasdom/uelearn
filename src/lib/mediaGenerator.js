@@ -8,8 +8,8 @@
 // Backend contract (see ImageGenerationAPIView / VideoGenerationAPIView /
 // VideoGenerationStatusAPIView / AIGenerationHistoryAPIView in views.py):
 //
-//   POST /api/v1/ai/image/generate      { prompt, selectedVal? }
-//   POST /api/v1/ai/video/generate      { prompt, selectedVal? }
+//   POST /api/v1/ai/image/generate      { prompt, selectedVal?, style?, aspectRatio?, enhance? }
+//   POST /api/v1/ai/video/generate      { prompt, selectedVal?, aspectRatio?, enhance? }
 //   GET  /api/v1/ai/video/status/:id
 //   GET  /api/v1/ai/history?type=IMAGE|VIDEO&page=&pageSize=
 //
@@ -29,16 +29,37 @@ const VIDEO_GENERATE_ENDPOINT = `${domain}/api/v1/ai/video/generate`
 const VIDEO_STATUS_ENDPOINT = (id) => `${domain}/api/v1/ai/video/status/${id}`
 const HISTORY_ENDPOINT = `${domain}/api/v1/ai/history`
 
-// Must match constants.py — shown to the user before they spend credits.
-// If the backend's pricing changes, update both places.
-export const CREDITS_PER_IMAGE_GENERATION = 40
-export const CREDITS_PER_VIDEO_GENERATION = 250
+// Prices are shown from lib/pricing.js, which reads them from the backend.
+
+export const IMAGE_STYLES = [
+  { key: 'auto', label: 'Auto' },
+  { key: 'diagram', label: 'Labelled diagram' },
+  { key: 'illustration', label: 'Illustration' },
+  { key: 'realistic', label: 'Realistic' },
+  { key: 'poster', label: 'Study poster' },
+  { key: 'sketch', label: 'Textbook sketch' },
+]
+export const IMAGE_RATIOS = [
+  { key: '1:1', label: 'Square' },
+  { key: '16:9', label: 'Wide (slides)' },
+  { key: '4:3', label: 'Landscape' },
+  { key: '3:4', label: 'Portrait' },
+  { key: '9:16', label: 'Phone' },
+]
+export const VIDEO_RATIOS = [
+  { key: '16:9', label: 'Wide' },
+  { key: '9:16', label: 'Phone' },
+]
+
+const options = ({ selectedVal, style, aspectRatio, enhance }) =>
+  Object.fromEntries(Object.entries({ selectedVal, style, aspectRatio, enhance }).filter(([, v]) => v !== undefined && v !== ''))
 
 // How often to poll an in-flight video job, and how long to keep trying
 // before giving up client-side (the job may still finish server-side —
 // the user can just reopen History later to check).
 const VIDEO_POLL_INTERVAL_MS = 6000
-const VIDEO_POLL_TIMEOUT_MS = 6 * 60 * 1000 // 6 minutes
+const VIDEO_POLL_TIMEOUT_MS = 12 * 60 * 1000 // 12 minutes
+const VIDEO_POLL_MAX_MISSES = 5 // checks in a row that may fail before we say so
 
 // `message` is the user-safe text. `error.details` is only ever surfaced for
 // validation errors (handled inside friendlyErrorMessage) and never on 5xx.
@@ -99,22 +120,21 @@ async function authedRequest(url, { method = 'GET', body, signal, _retryCount = 
  * image is ready (or throws). Credits are only deducted server-side on
  * confirmed success, so a thrown error here means the user was NOT charged.
  * @param {string} prompt
- * @param {{ selectedVal?: string, signal?: AbortSignal }} [opts]
- * @returns {Promise<{ generation: object, remainingCredits: number }>}
+ * @param {{ selectedVal?: string, style?: string, aspectRatio?: string, enhance?: boolean, signal?: AbortSignal }} [opts]
+ * @returns {Promise<{ generation: object, promptUsed?: string, remainingCredits: number }>}
  */
 export async function generateImage(prompt, opts = {}) {
   const trimmed = (prompt || '').trim()
   if (!trimmed) throw new Error('Please describe the image you want to generate.')
 
-  const body = { prompt: trimmed }
-  if (opts.selectedVal) body.selectedVal = opts.selectedVal
+  const body = { prompt: trimmed, ...options(opts) }
 
   const parsed = await authedRequest(IMAGE_GENERATE_ENDPOINT, { method: 'POST', body, signal: opts.signal })
   const generation = parsed?.data?.generation
   if (!generation) throw new Error('Unexpected response shape from server — no generation returned.')
 
   emitCredits(parsed?.data?.remaining_credits)
-  return { generation, remainingCredits: parsed?.data?.remaining_credits }
+  return { generation, promptUsed: parsed?.data?.promptUsed, remainingCredits: parsed?.data?.remaining_credits }
 }
 
 /**
@@ -122,15 +142,14 @@ export async function generateImage(prompt, opts = {}) {
  * (status: PROCESSING) — call pollVideoUntilDone() or checkVideoStatus()
  * to find out when it finishes. Credits are NOT deducted at this point.
  * @param {string} prompt
- * @param {{ selectedVal?: string, signal?: AbortSignal }} [opts]
+ * @param {{ selectedVal?: string, aspectRatio?: string, enhance?: boolean, signal?: AbortSignal }} [opts]
  * @returns {Promise<{ generation: object }>}
  */
 export async function startVideoGeneration(prompt, opts = {}) {
   const trimmed = (prompt || '').trim()
   if (!trimmed) throw new Error('Please describe the video you want to generate.')
 
-  const body = { prompt: trimmed }
-  if (opts.selectedVal) body.selectedVal = opts.selectedVal
+  const body = { prompt: trimmed, ...options(opts) }
 
   const parsed = await authedRequest(VIDEO_GENERATE_ENDPOINT, { method: 'POST', body, signal: opts.signal })
   const generation = parsed?.data?.generation
@@ -165,15 +184,20 @@ export async function checkVideoStatus(generationId, opts = {}) {
  */
 export async function pollVideoUntilDone(generationId, opts = {}) {
   const startedAt = Date.now()
+  let misses = 0
 
   while (true) {
     if (opts.signal?.aborted) throw new DOMException('Polling cancelled', 'AbortError')
 
-    const { generation, remainingCredits } = await checkVideoStatus(generationId, { signal: opts.signal })
-    opts.onTick?.(generation)
-
-    if (generation.status !== 'PROCESSING') {
-      return { generation, remainingCredits }
+    try {
+      const { generation, remainingCredits } = await checkVideoStatus(generationId, { signal: opts.signal })
+      misses = 0
+      opts.onTick?.(generation)
+      if (generation.status !== 'PROCESSING') return { generation, remainingCredits }
+    } catch (err) {
+      // A dropped connection is not a failed video. It is still being made.
+      misses += 1
+      if (err.name === 'AbortError' || err instanceof AuthError || misses >= VIDEO_POLL_MAX_MISSES) throw err
     }
 
     if (Date.now() - startedAt > VIDEO_POLL_TIMEOUT_MS) {
