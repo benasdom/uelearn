@@ -28,9 +28,9 @@
         var redirectPath = urlParams.get('redirect');
         
         if (redirectPath) {
-          // Clean up the URL by removing the redirect parameter
-          var newUrl = decodeURIComponent(redirectPath);
-          window.history.replaceState(null, '', newUrl);
+          // Clean up the URL by removing the redirect parameter.
+          // get() has already decoded it once; doing it again would turn "C%2B%2B" into "C  ".
+          window.history.replaceState(null, '', redirectPath);
         }
       })();
     </script>
@@ -45,8 +45,8 @@
 
   gtag('config', 'G-C9D3DX7NTQ');
 </script>
-    <script type="module" crossorigin src="/assets/index-94b6627a.js"></script>
-    <link rel="stylesheet" href="/assets/index-c9790843.css">
+    <script type="module" crossorigin src="/assets/index-5f4e21c7.js"></script>
+    <link rel="stylesheet" href="/assets/index-3dd3446c.css">
   </head>
   <body>
     <div id="root"></div>
